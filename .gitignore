@@ -1,0 +1,75 @@
+# Dependencies and build/cache output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local credentials (keep a shareable example)
+.env*
+!.env.example
+*.pem
+*.key
+
+# OS/editor files and logs
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*.log
+
+# Private agent session notes; project instructions remain versioned
+/AGENT_HANDOFF.md
+
+# Reference-only input images; published copies live under public/
+/markdown/refrence/
+/photo/
+/papernote/
+
+# Reproducible Blender renders, diagnostics, patch backups and auto-saves
+/blender/output/
+*.blend[0-9]*
+__pycache__/
+*.py[cod]
+
+# Superseded visual exports (current app uses keyboard-note and *-note-hd clips)
+/public/workspace/keyboard/
+/public/workspace/keyboard-v2/
+/public/workspace/enter-keyboard.mp4
+/public/workspace/enter-keyboard-v2.mp4
+/public/workspace/enter-keyboard-hd.mp4
+/public/workspace/enter-monitor.mp4
+/public/workspace/enter-monitor-v2.mp4
+/public/workspace/enter-monitor-hd.mp4
+/public/workspace/keyboard-to-monitor-v2.mp4
+/public/workspace/keyboard-to-monitor-hd.mp4
+/public/workspace/monitor-to-keyboard-v2.mp4
+/public/workspace/monitor-to-keyboard-hd.mp4
+/public/workspace/room-wide.png
+/public/workspace/room-wide-v2.png
+/public/workspace/monitor-closeup.png
+/public/workspace/monitor-closeup-v2.png
+/public/cursors/white-arrow.*
+/public/cursors/white-pixel-arrow.*
+/public/wallpapers/blue-white-desktop.png
+/public/wallpapers/winter-forest-lake.png
+/public/wallpapers/*.prompt.txt
+
+# Diagnostic previews and metadata from retired camera experiments
+/public/workspace/room-camera/directions.png
+/public/workspace/room-wide-depth.png
+/public/workspace/room-depth-layout.json
+/public/workspace/camera-layout.json
+
+# Rest-key render intermediates; regenerate with render_keyboard_note.py -- key-rest
+# Keep pressed-key fixtures and packed deltas: the app/tests still need those.
+/public/workspace/keyboard-note/rest-patches/
+
+# Local deployment and test-tool caches
+.vercel/
+.netlify/
+playwright-report/
+test-results/

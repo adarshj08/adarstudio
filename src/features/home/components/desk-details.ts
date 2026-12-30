@@ -18,7 +18,7 @@ export function refineMouse(scene: THREE.Object3D) {
     new THREE.Vector3(.044,1.432,-.117),
   ]);
   const cable = new THREE.Mesh(new THREE.TubeGeometry(lead,96,.005,12,false),
-    new THREE.MeshStandardMaterial({color:0xbeb6a5,roughness:.65}));
+    new THREE.MeshStandardMaterial({color:0x383839,roughness:.57}));
   cable.castShadow = cable.receiveShadow = true;
   scene.add(cable);
   for (const [x,length,radius,color] of [
@@ -34,28 +34,71 @@ export function refineMouse(scene: THREE.Object3D) {
   const mouse = new THREE.Group();
   mouse.position.set(.34,1.2875,.43);
   scene.add(mouse);
-  function part(w:number,h:number,d:number,r:number,y:number,z:number,color:number) {
-    const geometry = new RoundedBoxGeometry(w,h,d,5,r);
-    const mesh = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,roughness:.52}));
-    mesh.position.set(0,y,z);
+  mouse.name = "Wired mouse";
+  const ivory = new THREE.MeshStandardMaterial({color:0xdcd6bf,roughness:.47});
+  const inset = new THREE.MeshStandardMaterial({color:0x201f1c,roughness:.68});
+  const graphite = new THREE.MeshStandardMaterial({color:0x686c72,roughness:.39,metalness:.18});
+  const trim = new THREE.MeshStandardMaterial({color:0xaaa592,roughness:.55});
+  function mount(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number) {
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
     mesh.castShadow = mesh.receiveShadow = true;
     mouse.add(mesh);
-    return geometry;
+    return mesh;
   }
-  part(.119,.008,.17,.004,.004,0,0x38352e);
-  part(.134,.019,.19,.008,.016,0,0xb5ac98);
-  part(.132,.006,.188,.003,.026,0,0x514b40);
-  const shell = part(.135,.042,.19,.016,.048,0,0xd4cbb6);
-  const vertices = shell.getAttribute("position");
-  for (let i=0;i<vertices.count;i++) {
-    const x = vertices.getX(i)/.0675, z = vertices.getZ(i)/.095;
-    const t = vertices.getY(i)/.042+.5;
-    vertices.setY(i,vertices.getY(i)+t*(.007-.012*(z-.18)**2-.006*x*x));
+  function box(material:THREE.Material,w:number,h:number,d:number,r:number,x:number,y:number,z:number) {
+    return mount(new RoundedBoxGeometry(w,h,d,3,r),material,x,y,z);
   }
-  shell.computeVertexNormals();
-  part(.117,.008,.058,.004,.061,-.056,0x554f43);
-  part(.111,.014,.052,.006,.067,-.056,0xaaa28f);
-  for (const child of mouse.children.slice(-2)) child.rotation.x = -.14;
+  box(inset,.125,.005,.182,.002,0,.0025,0);
+  box(trim,.137,.011,.196,.004,0,.009,0);
+  box(inset,.135,.003,.194,.001,0,.015,0);
+
+  // Taper the lid above the straight side walls, keeping the LED bore vertical.
+  const lid = new THREE.Shape();
+  lid.moveTo(-.06,-.099);
+  lid.lineTo(.06,-.099);
+  lid.quadraticCurveTo(.069,-.099,.069,-.09);
+  lid.lineTo(.069,.09);
+  lid.quadraticCurveTo(.069,.099,.06,.099);
+  lid.lineTo(-.06,.099);
+  lid.quadraticCurveTo(-.069,.099,-.069,.09);
+  lid.lineTo(-.069,-.09);
+  lid.quadraticCurveTo(-.069,-.099,-.06,-.099);
+  const bore = new THREE.Path();
+  bore.absarc(-.014,.009,.007,0,Math.PI*2,true);
+  lid.holes.push(bore);
+  const cap = new THREE.ExtrudeGeometry(lid,{depth:.054,steps:2,bevelEnabled:false,curveSegments:8});
+  const points = cap.getAttribute("position");
+  for (let i=0;i<points.count;i++) {
+    const x=points.getX(i), y=points.getY(i);
+    if (points.getZ(i)>.02 && points.getZ(i)<.04) points.setZ(i,.034);
+    if (points.getZ(i)>.04 && (Math.abs(x)>.05 || Math.abs(y)>.08)) {
+      points.setXY(i,x*.80,y*.82);
+    }
+  }
+  cap.computeVertexNormals();
+  cap.rotateX(-Math.PI/2);
+  mount(cap,ivory,0,.016,0);
+  mount(new THREE.CylinderGeometry(.0069,.0069,.01,24),inset,-.014,.061,-.009);
+  const led = new THREE.MeshStandardMaterial({color:0x22bf42,emissive:0x14ed39,emissiveIntensity:.85});
+  mount(new THREE.SphereGeometry(.0046,20,12),led,-.014,.065,-.009);
+
+  // Split rocker, dark key well and a raised tactile mark on the right key.
+  box(inset,.108,.005,.059,.002,0,.071,-.051);
+  for (const side of [-1,1]) {
+    box(graphite,.0505,.009,.054,.0035,side*.0265,.075,-.051);
+  }
+  box(inset,.003,.002,.013,.001,.042,.08,-.04);
+  box(trim,.0014,.0009,.012,.0004,.042,.081,-.04);
+  box(trim,.024,.001,.022,.0004,.031,.0702,.055);
+  box(ivory,.016,.001,.004,.0004,.031,.071,.055);
+  box(ivory,.004,.001,.015,.0004,.031,.071,.055);
+  // The port faces the room camera. The nested lip leaves a dark opening.
+  box(inset,.001,.014,.055,.0004,.069,.033,.003);
+  box(trim,.001,.01,.025,.0004,.0696,.033,.014);
+  box(inset,.001,.006,.021,.0004,.0702,.033,.014);
+  const pin = mount(new THREE.CylinderGeometry(.0025,.0025,.001,16),inset,.069,.033,.04);
+  pin.rotation.z = Math.PI/2;
 }
 
 // Project the housing vertices and walk their outer contour in screen space.

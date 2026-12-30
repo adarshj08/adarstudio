@@ -46,7 +46,8 @@ test("room pass resolves depth, returns to the canvas and releases both buffers"
   assert.equal(draws[2].uniforms.spin.value,5);
   assert.deepEqual(draws[2].uniforms.swivel.value,pivot);
   const [scene,ao,canvas] = targets;
-  assert.equal(scene.width,1920);
+  assert.equal(scene.width,2400);
+  assert.equal(scene.height,1350);
   assert.equal(scene.samples,0);
   assert.equal(ao.width,800);
   assert.equal(canvas,null);
@@ -110,7 +111,7 @@ test("chain continues past the desk frustum even at the lowest point of a pull",
       const camera = deskCamera(aspect);
       deskParallax(camera,x,y);
       camera.updateMatrixWorld();
-      const tip = new THREE.Vector3(.64,links.boundingBox.max.y-.055,.25).project(camera);
+      const tip = new THREE.Vector3(.64,links.boundingBox.max.y-.255,.25).project(camera);
       assert.ok(tip.y>1,"end should be above the viewport");
     }
   }

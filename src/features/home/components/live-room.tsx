@@ -83,11 +83,11 @@ function restoreSurface(material: THREE.MeshStandardMaterial, anisotropy: number
     material.aoMap = null;
   }
   else if (name.startsWith("CRT")) {
-    finish(0x24363b, .23);
+    finish(0x111a2d, .19);
     if (material instanceof THREE.MeshPhysicalMaterial) {
       material.ior = 1.5;
-      material.clearcoat = .24;
-      material.clearcoatRoughness = .2;
+      material.clearcoat = .16;
+      material.clearcoatRoughness = .14;
     }
   }
 }
@@ -116,11 +116,12 @@ type Props = {
   monitor: RefObject<HTMLButtonElement|null>;
   keyboard: RefObject<HTMLButtonElement|null>;
   chain: RefObject<HTMLButtonElement|null>;
+  pullDistance: RefObject<number|null>;
   play: RefObject<((to:string, done:()=>void)=>void)|null>;
   pressedKeys: RefObject<ReadonlySet<string>>;
   dark: boolean;
 };
-export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,monitor,keyboard,chain,play: playRef,dark}:Props) {
+export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,monitor,keyboard,chain,pullDistance,play: playRef,dark}:Props) {
   const mirrorButton = useRef<HTMLButtonElement>(null);
   const chairButton = useRef<HTMLButtonElement>(null);
   const drawerButton = useRef<HTMLButtonElement>(null);
@@ -140,7 +141,7 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
     const anisotropy = Math.min(mobile ? 4 : 8,renderer.capabilities.getMaxAnisotropy());
     renderer.toneMappingExposure = daylightExposure;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,mobile ? 1.35 : 1.5));
+    renderer.setPixelRatio(mobile ? Math.min(devicePixelRatio,1.5) : THREE.MathUtils.clamp(devicePixelRatio,1.2,1.5));
     renderer.setSize(mobile ? 960 : 1600,mobile ? 540 : 900,false);
     renderer.shadowMap.enabled=true;
     renderer.shadowMap.type=THREE.PCFShadowMap;
@@ -166,6 +167,8 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
     let started=0;
     let finish:(()=>void)|undefined;
     const start=camera.clone();
+    const dayGlass = new THREE.Color(0x607c94);
+    const daylight = {value:1};
     const glow = new THREE.RectAreaLight(settings.crtColor, 0);
     const key = new THREE.SpotLight(settings.mainColor, 0, 8, .89, .48);
     const bounceLight = new THREE.PointLight(settings.crtColor,0,1.65,2);
@@ -215,6 +218,7 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
     const ambient=new THREE.HemisphereLight(0xf0f8ff,0x99ae98,1.2);
     world.add(ambient);
 
+    let extensionDistance = 0;
     const pull=new Map<THREE.Object3D,number>();
     let note: ReturnType<typeof deskNote>;
     let chair: ReturnType<typeof swivelChair> | undefined;
@@ -299,7 +303,15 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
       previousAmount = drawerOpen.value = amount;
       const spin = chair!.spin;
       const noteVersion = note.update(noteStart.current,t===1 && !!finish);
-      const state = finish ? "" : `${movingFurniture}:${mirror!.frame()}:${noteVersion}:${!!noteStart.current}:${spin}:${angle}:${amount}:${surface.clientWidth}:${aspect}:${destination}:${lookX}:${lookY}:${day}:${exposure}:${baked}:${elapsed<550?elapsed:0}:${!!monitor.current}`;
+      // Convert pointer travel in CSS pixels into vertical travel at the pendant.
+      const drag = pullDistance.current;
+      if (drag !== null && !cord.isEmpty()) {
+        const depth = -cord.getCenter(pullTip).setY(cord.min.y).applyMatrix4(camera.matrixWorldInverse).z;
+        extensionDistance = Math.min(.2, 2*drag*depth/(Math.max(1,surface.clientHeight)*camera.projectionMatrix.elements[5]));
+      } else {
+        extensionDistance = approach(extensionDistance,0,19,dt);
+      }
+      const state = finish ? "" : `${extensionDistance}:${movingFurniture}:${mirror!.frame()}:${noteVersion}:${!!noteStart.current}:${spin}:${angle}:${amount}:${surface.clientWidth}:${aspect}:${destination}:${lookX}:${lookY}:${day}:${exposure}:${baked}:${elapsed<550?elapsed:0}:${!!monitor.current}`;
       const pressed = pressedKeys.current;
       if(state===lastFrame && !finish && previousKeys === pressed)return;
       if (previousKeys !== pressed) {
@@ -319,12 +331,14 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
       glow.intensity = settings.crtSpill * (1-day);
       bounceLight.intensity = settings.bezelBounce * (1-day);
       const material=glass.material as THREE.MeshStandardMaterial;
-      material.emissive.set(settings.crtColor);
+      daylight.value = day;
+      material.emissive.set(settings.crtColor).lerp(dayGlass,day);
       // The desktop supplies the phosphor image at close range. Leave dark
       // glass behind its curved edges instead of a second illuminated rim.
       const display = destination === "monitor" ? ease : origin === "monitor" ? 1-ease : 0;
       material.emissiveIntensity = (1-display)*(.36*day + settings.crtEmission*(1-day)/Math.max(.68,exposure));
-      const bounce=!reduced.matches && elapsed<550?-.055*Math.sin(elapsed*.014)*Math.exp(-elapsed/210):0;
+      const bounce = -extensionDistance + (drag === null && !reduced.matches && elapsed<550
+        ? -.055*Math.sin(elapsed*.014)*Math.exp(-elapsed/210) : 0);
       for(const [link,rest] of pull) {
         link.position.y=rest+bounce;
         link.visible = !night || link.name === "Brass pull";
@@ -357,7 +371,7 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
           pullTop.lerpVectors(pullTip,pullTop,fraction);
           const bottom = (1-pullTip.y)*height/2+6;
           const center = (2+pullTop.x+pullTip.x)*width/4;
-          const boxWidth = Math.max(36,(bottom-top)*.15);
+          const boxWidth = Math.max(44,(bottom-top)*.15);
           Object.assign(button.style,{left:center-boxWidth/2+"px",top:top+"px",
             width:boxWidth+"px",height:bottom-top+"px"});
         }
@@ -396,11 +410,26 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
       const bounds = glass.geometry.boundingBox!;
       const middle = bounds.getCenter(new THREE.Vector3());
       const radius = bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+      const glowProfile = new Float32Array(vertices.count);
       for (let i=0; i<vertices.count; i++) {
         const x = (vertices.getX(i)-middle.x)/radius.x;
         const y = (vertices.getY(i)-middle.y)/radius.y;
-        vertices.setZ(i,vertices.getZ(i)+.018*(1-x*x)*(1-y*y));
+        const crown = (1-x*x)*(1-y*y);
+        vertices.setZ(i,vertices.getZ(i)+.018*crown);
+        glowProfile[i] = THREE.MathUtils.smoothstep(crown,0,.65);
       }
+      // Fade the daytime phosphor toward the bezel without dimming reflections.
+      glass.geometry.setAttribute("phosphor",new THREE.BufferAttribute(glowProfile,1));
+      const crt = glass.material as THREE.MeshStandardMaterial;
+      crt.onBeforeCompile = shader => {
+        shader.uniforms.daylight = daylight;
+        shader.vertexShader = "attribute float phosphor; varying float vPhosphor;\n" +
+          shader.vertexShader.replace("#include <begin_vertex>",
+            "#include <begin_vertex>\n vPhosphor = phosphor;");
+        shader.fragmentShader = "uniform float daylight; varying float vPhosphor;\n" +
+          shader.fragmentShader.replace("#include <emissivemap_fragment>",
+            "#include <emissivemap_fragment>\n totalEmissiveRadiance *= mix(1., .38 + .62*vPhosphor, daylight);");
+      };
       vertices.needsUpdate = true;
       glass.geometry.computeVertexNormals();
       glass.geometry.computeBoundingBox();
@@ -580,7 +609,7 @@ export function LiveRoom({noteStart,focusMirror,focusDrawer,pressedKeys,motion,m
       dust?.material.dispose();
       renderer.dispose();
     };
-  },[motion,monitor,keyboard,chain,playRef,pressedKeys,noteStart]);
+  },[motion,monitor,keyboard,chain,pullDistance,playRef,pressedKeys,noteStart]);
   return <>
     <canvas ref={canvas} className="live-room" aria-hidden="true"/>
     <button ref={mirrorButton} className="wall-mirror monitor-hotspot" aria-label="mirror" aria-pressed="false">

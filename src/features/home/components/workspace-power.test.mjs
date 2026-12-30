@@ -155,3 +155,40 @@ test("the mirror is reachable from the drawer and Back restores the drawer view"
     assert.equal(h.view(),"drawer");
   } finally { h.dispose(); }
 });
+
+test("the light switches once per tap or pull, even with a follow-up click",()=>{
+  const h = createWorkspaceHarness();
+  try {
+    const light = () => h.find(node=>node.props["aria-label"]==="Room light").props;
+    const distance = h.find(node=>node.type.name==="LiveRoom").props.pullDistance;
+    const send = (action,y,id=1) => {
+      light()[action]({pointerId:id,button:0,clientX:60,clientY:y,detail:1,
+        currentTarget:{setPointerCapture:pointer=>assert.equal(pointer,id)}});
+      h.render();
+    };
+    send("onPointerDown",10);
+    send("onPointerUp",12);
+    send("onClick",12);
+    assert.equal(light()["aria-pressed"],false);
+    send("onPointerDown",10);
+    send("onPointerMove",30,2);
+    assert.equal(distance.current,0);
+    send("onPointerMove",30);
+    assert.equal(distance.current,20);
+    assert.equal(light()["aria-pressed"],true);
+    send("onPointerMove",15);
+    send("onPointerMove",70);
+    send("onPointerUp",90);
+    send("onClick",90);
+    assert.equal(distance.current,null);
+    assert.equal(light()["aria-pressed"],true);
+    send("onPointerDown",20);
+    send("onPointerMove",25);
+    send("onPointerCancel",25);
+    assert.equal(distance.current,null);
+    assert.equal(light()["aria-pressed"],true);
+    light().onClick({detail:0});
+    h.render();
+    assert.equal(light()["aria-pressed"],false);
+  } finally { h.dispose(); }
+});

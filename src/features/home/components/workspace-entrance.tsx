@@ -117,7 +117,15 @@ export function WorkspaceEntrance() {
     powerTransition.current = false;
     setView(destination.current);
   }
+  const pullGesture = useRef<{id:number;x:number;y:number;switched:boolean;moved:boolean}|null>(null);
+  const pullDistance = useRef<number|null>(null);
+  function releaseChain(id:number) {
+    if (pullGesture.current?.id !== id) return;
+    pullGesture.current = null;
+    pullDistance.current = null;
+  }
   function move(motion: Motion, target: Destination) {
+    if (pullGesture.current) releaseChain(pullGesture.current.id);
     clearTimeout(timeout.current);
     destination.current = target;
     activeMotion.current = motion;
@@ -185,7 +193,6 @@ export function WorkspaceEntrance() {
     else if (view !== "desk") move("return-moving", "desk");
   }
   const [dark, setDark] = useState(false);
-  const pullStart = useRef(0);
   const monitorView = view === "desktop" || view === "results" || view === "starting" || view === "shutting-down";
   const powerView = view === "starting" || view === "shutting-down" || view === "return-moving" || view === "shutdown-to-keyboard" || view === "return-keyboard-moving";
 
@@ -219,23 +226,46 @@ export function WorkspaceEntrance() {
             setMirrorOrigin(view);
             move("mirror-moving","mirror");
           }
-        }} noteStart={noteStart} focusDrawer={() => { if (view === "desk" && !activeMotion.current) move("drawer-moving", "drawer"); }} pressedKeys={pressedKeys} motion={roomMotion} monitor={enterButton} keyboard={keyboardButton} chain={chain} play={play} dark={dark} />
+        }} noteStart={noteStart} focusDrawer={() => { if (view === "desk" && !activeMotion.current) move("drawer-moving", "drawer"); }} pressedKeys={pressedKeys} motion={roomMotion} monitor={enterButton} keyboard={keyboardButton} chain={chain} pullDistance={pullDistance} play={play} dark={dark} />
         {view === "mirror" && <button className="desk-back mirror-back" onClick={leave} aria-label={mirrorOrigin==="drawer" ? "Back to the drawer" : "Back to the desk"}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           Back
         </button>}
         {view === "desk" && <div className="live-pendant">
+          <span id="chain-help" hidden>Tap or pull down to switch the room light.</span>
           <button ref={chain} className="pull-chain monitor-hotspot" aria-label="Room light" aria-pressed={!dark}
+            aria-describedby="chain-help"
             onPointerDown={event => {
-              pullStart.current = event.clientY;
+              if (event.button !== 0 || pullGesture.current) return;
               event.currentTarget.setPointerCapture(event.pointerId);
+              pullGesture.current = {id:event.pointerId,x:event.clientX,y:event.clientY,switched:false,moved:false};
+              pullDistance.current = 0;
             }}
             onPointerMove={event => {
-              if (event.currentTarget.hasPointerCapture(event.pointerId))
-                event.currentTarget.style.translate = `0 ${Math.min(18, Math.max(0, event.clientY - pullStart.current))}px`;
+              const gesture = pullGesture.current;
+              if (!gesture || gesture.id !== event.pointerId) return;
+              const dy = event.clientY-gesture.y;
+              pullDistance.current = Math.max(0,dy);
+              if (Math.hypot(event.clientX-gesture.x,dy) >= 12) gesture.moved = true;
+              if (!gesture.switched && dy >= 12) {
+                gesture.switched = true;
+                setDark(value => !value);
+              }
             }}
-            onLostPointerCapture={event => { event.currentTarget.style.translate = ""; }}
-            onClick={() => setDark(value => !value)}>
+            onPointerUp={event => {
+              const gesture = pullGesture.current;
+              if (!gesture || gesture.id !== event.pointerId) return;
+              const dy = event.clientY-gesture.y;
+              const tap = !gesture.moved && Math.hypot(event.clientX-gesture.x,dy)<12;
+              if (!gesture.switched && (tap || dy>=12)) setDark(value => !value);
+              releaseChain(event.pointerId);
+            }}
+            onPointerCancel={event => releaseChain(event.pointerId)}
+            onLostPointerCapture={event => releaseChain(event.pointerId)}
+            onClick={event => {
+              // Pointer gestures already switched the light. Keep keyboard and assistive clicks.
+              if (!event?.detail) setDark(value => !value);
+            }}>
             <span>lights</span>
           </button>
         </div>}

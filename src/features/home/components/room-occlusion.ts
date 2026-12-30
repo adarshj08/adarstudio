@@ -110,7 +110,8 @@ const composite = reconstruct + `
 
 export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.PerspectiveCamera) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const width = Math.min(size.x,1920), height = Math.round(width*size.y/size.x);
+  // Match the capped canvas resolution so fine edges survive the final pass.
+  const width = size.x, height = size.y;
   // Float targets can support fewer samples than the default canvas.
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const sampleCounts = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES) as Int32Array;

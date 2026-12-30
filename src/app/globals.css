@@ -408,8 +408,10 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 .live-pendant .pull-chain {
   padding: 0;
   pointer-events: auto;
-  cursor: pointer;
+  cursor: grab;
+  user-select: none;
 }
+.live-pendant .pull-chain:active { cursor: grabbing; }
 .chair-swivel::before, .pull-chain::before {
   content: "";
   position: absolute;

@@ -1,0 +1,74 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { MOUNTAIN_WIDTH as WIDTH, MOUNTAIN_HEIGHT as HEIGHT, MOUNTAIN_PHASES, mountainMasks, renderMountainCycle } from "./mountain-cycle";
+
+export function MountainWallpaper() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!context) return;
+    const source = document.createElement("canvas");
+    source.width = WIDTH;
+    source.height = HEIGHT;
+    const reader = source.getContext("2d", { willReadFrequently: true });
+    if (!reader) return;
+    reader.imageSmoothingEnabled = false;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let disposed = false;
+    let animation = 0;
+    let elapsed = 0;
+    let lastTime: number | null = null;
+    let previousPaint = -Infinity;
+    let frames: Uint8ClampedArray[] = [];
+    let masks: Uint8Array;
+    const output = context.createImageData(WIDTH, HEIGHT);
+    const images = MOUNTAIN_PHASES.map(phase => {
+      const image = new Image();
+      image.src = `/wallpapers/mountain-cycle/${phase}.png`;
+      return image;
+    });
+    const draw = () => {
+      if (!frames.length) return;
+      renderMountainCycle(frames, masks, output.data, WIDTH, HEIGHT, reduced.matches ? 0 : elapsed, !reduced.matches);
+      context.putImageData(output, 0, 0);
+    };
+    const tick = (time: number) => {
+      if (disposed) return;
+      if (!document.hidden) {
+        if (lastTime !== null) elapsed += Math.min((time - lastTime) / 1000, .1);
+        if (time - previousPaint >= 1000 / 16) {
+          draw();
+          previousPaint = time;
+        }
+      }
+      lastTime = document.hidden ? null : time;
+      animation = requestAnimationFrame(tick);
+    };
+    const restart = () => {
+      cancelAnimationFrame(animation);
+      lastTime = null;
+      draw();
+      if (frames.length && !reduced.matches) animation = requestAnimationFrame(tick);
+    };
+    void Promise.all(images.map(image => image.decode())).then(() => {
+      if (disposed) return;
+      frames = images.map(image => {
+        reader.clearRect(0, 0, WIDTH, HEIGHT);
+        reader.drawImage(image, 0, 0, WIDTH, HEIGHT);
+        return reader.getImageData(0, 0, WIDTH, HEIGHT).data;
+      });
+      masks = mountainMasks(frames[1], frames[3], WIDTH, HEIGHT);
+      restart();
+    }).catch(error => {
+      if (!disposed) console.error("Mountain wallpaper could not load", error);
+    });
+    reduced.addEventListener("change", restart);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(animation);
+      reduced.removeEventListener("change", restart);
+    };
+  }, []);
+  return <canvas ref={canvas} width={WIDTH} height={HEIGHT} className="lake-wallpaper mountain-wallpaper" role="img" aria-label="Mountain lake cycling through dawn, daylight, dusk and aurora night, with rippling reflections and flowing waterfalls" />;
+}

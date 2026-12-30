@@ -1,0 +1,463 @@
+@import url("https://fonts.googleapis.com/css2?family=Bowlby+One+SC&display=swap");
+@import "tailwindcss";
+
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: #14291e; color: #e8ebda; font-family: Arial, sans-serif; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
+.entrance { height: 100svh; min-height: 340px; display: grid; place-items: center; position: relative; overflow: hidden; }
+.room-frame { position: relative; width: 100vw; height: 100svh; flex-shrink: 0; }
+.room-image { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
+.camera-film { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.moving .monitor-film { visibility: visible; }
+
+.entrance-controls { position: absolute; bottom: 18px; left: 24px; right: 24px; display: flex; gap: 12px; justify-content: center; align-items: center; z-index: 5; }
+
+
+.screen-interface { position: absolute; left: 22.3%; top: 13.3%; width: 55.4%; height: 73.5%; border-radius: 4%; background: #7198ac; overflow: hidden; color: #173c50; display: flex; flex-direction: column; container-type: inline-size; box-shadow: inset 0 0 18px #102e3d88; font-family: monospace; color-scheme: light; }
+.screen-interface::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #18374809 0 1px, transparent 1px 3px); border-radius: inherit; box-shadow: inset 0 0 14px #16394755; }
+.screen-interface button:focus-visible { outline: 2px solid #173c50; outline-offset: 2px; }
+.os-menubar { display: flex; align-items: center; align-self: stretch; width: 100%; margin: 0; gap: 12px; padding: .6% 2%; background: #e5e9d9; border: 0; border-bottom: 1px solid #284f64; border-radius: 0; font-size: clamp(10px, 2cqw, 16px); flex-shrink: 0; }
+.desktop-clock { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }.os-menubar button { border: 0; background: transparent; padding: 0 4px; }
+.desktop-content { flex: 1; position: relative; min-height: 0; background: radial-gradient(ellipse at 80% 80%, #acc7c8, #6791a7); }
+.desktop-icons { position: absolute; top: 6%; left: 4%; display: flex; flex-direction: column; gap: 12px; gap: 2cqw; }
+.desktop-icons button { display: flex; flex-direction: column; align-items: center; gap: 4px; gap: .6cqw; color: #f9f8e8; background: transparent; border: 1px solid transparent; padding: 3px 7px; min-width: 70px; min-width: 13cqw; }
+.desktop-icons button:hover, .desktop-icons button[aria-pressed=true] { background: #305e7c55; border-color: #dce6de; }.desktop-icons button > span { font-size: 30px; font-size: 5cqw; line-height: 1; text-shadow: 1px 2px #37677b; }.desktop-icons small { font-size: 10px; font-size: 1.65cqw; text-shadow: 0 1px #31536d; }
+.desktop-welcome { position: absolute; left: 23%; right: 5%; top: 24%; text-align: center; color: #f1f1da; }.desktop-welcome > span { font-size: 11cqw; line-height: 1; }.desktop-welcome h1 { font-family: 'Bowlby One SC', sans-serif; font-size: 4.4cqw; font-weight: 400; margin: 3% 0 2%; }.desktop-welcome p { font-size: 2.1cqw; margin: 0 0 7%; }.desktop-welcome small { font-size: 1.5cqw; letter-spacing: .1em; }
+.os-taskbar { display: flex; justify-content: space-between; background: #d9e1d3; border-top: 1px solid #496c7c; padding: 1% 3%; font-size: 1.5cqw; flex-shrink: 0; }
+.os-window { position: absolute; left: 21%; right: 4%; top: 11%; bottom: 8%; background: #edf0e4; border: 1px solid #345f76; box-shadow: 5px 6px 0 #20475c40; display: flex; flex-direction: column; }.window-title { display: flex; justify-content: space-between; align-items: center; background: #3d6c89; color: #fffbe9; padding: 1.5% 3%; font-size: 2cqw; }.window-title button { background: #e1e9dc; border: 1px solid #244b61; color: #244b61; padding: 0 .5cqw; font: inherit; }.window-body { padding: 6%; overflow: auto; flex: 1; }.window-kicker { font-size: 1.4cqw!important; letter-spacing: .1em; opacity: .65; }.window-body h1 { font-family: 'Bowlby One SC', sans-serif; font-size: 3.7cqw; font-weight: 400; line-height: 1.2; margin: 6% 0; }.window-body p { font-size: 2cqw; line-height: 1.7; margin: 3% 0; }.window-status { display: flex; justify-content: space-between; border-top: 1px solid #a0b1ab; padding: 1.5% 3%; font-size: 1.25cqw; }
+.screen-expanded .screen-interface { position: fixed; left: 50%; top: 46%; width: min(900px, calc(100vw - 32px)); height: auto; aspect-ratio: 4/3; max-height: calc(100svh - 90px); transform: translate(-50%, -50%); z-index: 4; border-radius: 12px; box-shadow: 0 0 0 200vmax #071b12ba; }
+@media(max-width: 700px) { .entrance-controls { bottom: 16px; left: 12px; right: 12px; gap: 7px; }.desktop .screen-interface { position: fixed; left: 16px; top: 50%; transform: translateY(-55%); width: calc(100vw - 32px); height: auto; aspect-ratio: 4/3; max-height: calc(100svh - 100px); z-index: 4; border-radius: 10px; box-shadow: 0 0 0 200vmax #071b12ba; }.desktop .screen-interface button { min-height: 28px; }.desktop-icons small { font-size: max(9px, 1.65cqw); }.os-window .window-body p { font-size: max(12px, 2cqw); } }
+@media(prefers-reduced-motion: reduce) { * { transition: none!important; } }
+
+.keyboard-moving .keyboard-film { visibility: visible; }
+.physical-keyboard { position: absolute; inset: 0; z-index: 2; isolation: isolate; container-type: inline-size; }
+.physical-keys { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.physical-key { pointer-events: auto; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; position: absolute; background: transparent; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.physical-key-travel { position: absolute; inset: 0; background-size: 100% 100%; opacity: 0; pointer-events: none; }
+.physical-key.is-down .physical-key-travel { opacity: 1; }
+.physical-key:focus-visible { outline: 1px solid #395c48; }
+.results-moving .results-film, .retry-moving .retry-film { visibility: visible; }
+.room-frame { user-select: none; -webkit-user-select: none; }
+.room-frame img, .room-frame video { -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.monitor-hotspot { touch-action: manipulation; }
+.keyboard-display { z-index: 3; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.keyboard-display-content { display: flex; align-items: center; gap: 25px; width: 100%; height: 60px; padding: 4px 17px; color: #b8edac; font-family: monospace; font-size: 26px; line-height: 1; text-shadow: 0 0 5px #9ce18b55; }
+.keyboard-display-words { flex: 1; min-width: 0; overflow: hidden; white-space: pre; padding-left: 3px; color: #8eb087; }
+.keyboard-display-words .correct { color: #d3f7bc; }.keyboard-display-words .incorrect { color: #ffb39b; background: #9a4b354d; }.keyboard-display-words .caret { box-shadow: -2px 0 #d9efad; }
+.keyboard-display-timer { flex-shrink: 0; font-size: 29px; font-weight: 400; border-left: 1px solid #b8edac66; padding-left: 18px; font-variant-numeric: tabular-nums; }
+.keyboard-input { z-index: 4; position: absolute; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; cursor: text; }
+.typing-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.typing-results { background: #e4e8d7; }
+.results-content { flex: 1; min-height: 0; overflow: auto; padding: 5% 9% 3%; }
+.results-kicker { font-size: 1.5cqw; letter-spacing: .12em; margin: 0 0 2%; color: #52705c; }
+.results-content h1 { font-family: 'Bowlby One SC', sans-serif; font-size: 5cqw; font-weight: 400; margin: 0 0 4%; }
+.results-primary { display: flex; gap: 14%; margin-bottom: 4%; }
+.results-primary > div { display: flex; flex-direction: column; gap: .7cqw; }.results-primary strong { font-size: 8.5cqw; font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }.results-primary small { font-size: 4cqw; }.results-primary span { font-size: 1.4cqw; letter-spacing: .08em; }
+.results-details { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5cqw 5cqw; margin: 4% 0; padding: 4% 0; border-block: 1px solid #a5b3a0; }.results-details > div { display: flex; align-items: center; justify-content: space-between; gap: 1cqw; }.results-details dt { color: #52705c; font-size: 1.5cqw; }.results-details dd { margin: 0; font-size: 1.9cqw; }
+.results-retry { border: 1px solid #244c3b; background: #2e5142; color: #f1f0df; padding: 1.7cqw 3.5cqw; font: inherit; font-size: 2cqw; box-shadow: 2px 2px 0 #17392c33; }.results-retry:hover { background: #3d6752; }
+@media(max-width: 700px) { .results .screen-interface { position: fixed; left: 16px; top: 50%; transform: translateY(-55%); width: calc(100vw - 32px); height: auto; aspect-ratio: 4/3; max-height: calc(100svh - 100px); z-index: 4; border-radius: 10px; box-shadow: 0 0 0 200vmax #071b12ba; }.results-retry { min-height: 36px; } }
+
+.desk-back { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #cfdbb845; border-radius: 50%; background: #14271fcc; color: #e3e9d7; backdrop-filter: blur(8px); touch-action: manipulation; }
+.desk-back:hover { background: #304a36; }
+.room-frame, .camera-film, .room-image, .keyboard-photo, .physical-key-travel { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+.camera-film { pointer-events: none; object-fit: fill; }
+.keyboard-display * { pointer-events: none; }
+.desktop-icons { gap: 1.3cqw; }
+.desktop-icons button > span { font-size: 4.6cqw; }
+.os-taskbar button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; }
+.results-actions { display: flex; align-items: center; gap: 2cqw; }
+.results-computer { border: 1px solid #718d7b; background: transparent; color: #2e5142; padding: 1.7cqw 3cqw; font: inherit; font-size: 2cqw; }
+.results-computer:hover { background: #d1dbc9; }
+@media(max-width: 700px) { .results-computer { min-height: 36px; } }
+
+.desktop-icons { gap: .65cqw; }
+.desktop-icons .desktop-folder-icon { display: block; width: 7cqw; height: 6cqw; background: url("/icons/mac-folder.svg") center / contain no-repeat; color: transparent; text-shadow: none; }
+.photo-window-body { padding: 0; display: flex; }
+.photo-folder { flex: 1; min-width: 0; display: flex; flex-direction: column; color: #284d60; }
+.photo-folder-bar { display: flex; align-items: center; gap: 1cqw; padding: 1.8cqw; background: #dde4db; border-bottom: 1px solid #a7b7b0; font-size: max(9px, 1.5cqw); }
+.photo-folder-bar > span:last-child { margin-left: auto; white-space: nowrap; }
+.photo-folder-bar > span { overflow: hidden; text-overflow: ellipsis; }
+.photo-folder button { color: inherit; }
+.photo-folder-bar button, .photo-viewer-controls button { border: 1px solid #9cad9f; border-radius: 3px; background: #f2f4e9; padding: .5cqw 1.6cqw; min-height: 28px; }
+.photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2cqw; padding: 3cqw; overflow: auto; }
+.photo-file { display: flex; flex-direction: column; gap: 1cqw; border: 1px solid transparent; padding: 1cqw; background: transparent; font-size: max(9px, 1.35cqw); overflow-wrap: anywhere; }
+.photo-file:hover, .photo-file:focus-visible { background: #c4d9df; border-color: #7097a7; }
+.photo-thumbnail { display: block; width: 100%; aspect-ratio: 4/3; border: 3px solid white; background-size: cover; background-position: center; box-shadow: 0 2px 5px #14334825; }
+.photo-preview { flex: 1; min-height: 18cqw; margin: 1.5cqw; background-position: center; background-size: contain; background-repeat: no-repeat; }
+.photo-viewer-controls { display: flex; justify-content: center; gap: 2cqw; padding: 1cqw; }
+.desktop-icons { bottom: 4%; overflow-y: auto; scrollbar-width: thin; }
+.desktop-icons > button { flex-shrink: 0; }
+.keyboard-key-surface { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+
+/* Move every scene layer together, including the projected display and hit targets. */
+.scene-depth { position: absolute; inset: 0; }
+.desk .room-frame, .keyboard .room-frame { overflow: hidden; }
+.desk .scene-depth, .keyboard .scene-depth {
+  transform: translate(var(--look-x, 0%), var(--look-y, 0%)) scale(1.025);
+  transition: transform 600ms cubic-bezier(.25,.45,.25,1);
+  will-change: transform;
+}
+.desk .scene-depth {
+  transform: none;
+  transition: none;
+  transform-origin: 50% 50%;
+}
+@media (max-width: 700px) {
+  .room-frame { width: min(100vw, 177.7777778svh); height: auto; aspect-ratio: 16/9; }
+}
+.keyboard .live-room, .physical-keyboard { transition: transform 1100ms cubic-bezier(.22,.7,.25,1); }
+.live-room:has(~ .physical-keyboard.is-typing), .physical-keyboard.is-typing { transform: translateX(-7%) scale(1.18); }
+@media (prefers-reduced-motion: reduce) {
+  .desk .scene-depth, .keyboard .scene-depth { transform: none; }
+}
+
+
+.lake-wallpaper { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; pointer-events: none; }
+.desktop-icons small { text-shadow: 0 1px 2px #17263e, 1px 0 2px #17263e; }
+
+.desktop-sidebar { position: absolute; inset: 0 auto 0 0; width: 6.5%; display: flex; flex-direction: column; gap: .8cqw; padding: 1cqw .6cqw; background: #e5e9d99e; border-right: 1px solid #53687966; overflow-y: auto; }
+.desktop-sidebar button { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #294659; font-size: max(9px, 1.65cqw); text-align: left; padding: .65cqw; }
+.desktop-sidebar button[aria-pressed=true] { background: #b9ced5; border-color: #809eab; }
+.desktop-sidebar button:hover { background: #cddbe0; }
+.desktop-apps { left: 10%; right: 4%; flex-direction: row; align-items: flex-start; flex-wrap: wrap; align-content: flex-start; gap: 3cqw; }
+.desktop-content > .os-window { left: 9%; right: 2%; }
+.wallpaper-picker { position: absolute; left: 10%; right: 4%; top: 6%; bottom: 4%; overflow-y: auto; padding: 2.5cqw; border: 1px solid #8da3ad; border-radius: 6px; background: #edf0e7ee; color: #294659; }
+.wallpaper-picker h1 { font-size: max(13px, 2.6cqw); margin: 0 0 2cqw; }
+.wallpaper-choice { display: flex; flex-direction: column; gap: 1cqw; width: min(100%, 30cqw); background: #f0f1e8; border: 2px solid #497b91; border-radius: 5px; padding: 1cqw; text-align: left; color: inherit; font-size: max(11px, 1.9cqw); }
+.wallpaper-choice small { font-size: max(9px, 1.5cqw); color: #456b59; }
+.wallpaper-preview { position: relative; display: block; width: 100%; aspect-ratio: 4/3; overflow: hidden; border-radius: 2px; }
+
+.desktop-sidebar svg { display: block; width: 100%; height: auto; }
+
+.desktop-content > .applications-window { left: 24%; right: auto; top: 7%; bottom: auto; width: 57%; aspect-ratio: 1; max-height: 88%; }
+.application-folders { flex: 1; min-height: 0; display: flex; align-content: flex-start; align-items: flex-start; flex-wrap: wrap; gap: 3cqw; padding: 4cqw 3cqw; overflow-y: auto; }
+.application-file { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1cqw; min-width: 15cqw; padding: 1cqw; background: transparent; color: #294659; border: 1px solid transparent; border-radius: 3px; font-size: max(10px, 1.8cqw); }
+.application-file:hover, .application-file:focus-visible { border-color: #809eab; background: #c8dbe4; }
+.application-folder-icon { display: block; width: 9cqw; height: 8cqw; background: url("/icons/mac-folder.svg") center / contain no-repeat; }
+.typing-app-icon { display: grid; place-items: center; width: 9cqw; height: 8cqw; font-size: 6cqw; color: #345f76; }
+.applications-window { background: #edf0e4; }
+
+.blue-white-wallpaper, .blue-white-preview { background: url("/wallpapers/blue-white-water.png") center / cover no-repeat; }
+.wallpaper-choice { margin-bottom: 2cqw; }
+.wallpaper-choice[aria-pressed=false] { border-color: #a5b3b7; }
+
+.wallpaper-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; margin-bottom: 2cqw; }
+.wallpaper-picker-heading h1 { margin: 0; }
+.wallpaper-close { border: 1px solid #8da3ad; background: #f0f1e8; border-radius: 3px; color: #294659; font-size: max(16px, 2.6cqw); line-height: 1; min-width: 26px; min-height: 26px; padding: .3cqw .8cqw; }
+.winter-wallpaper, .winter-preview { background: url("/wallpapers/winter-forest-lake-v2.png") center / cover no-repeat; }
+
+.mountain-wallpaper, .mountain-preview { background: url("/wallpapers/mountain-cycle/dawn.png") center / cover no-repeat; }
+
+.room-parallax-layers { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.room-parallax-plate { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; will-change: transform; }
+
+.room-camera-surface { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+
+/* Computer power states stay inside the actual monitor glass. */
+.computer-power-screen { display: flex; align-items: center; justify-content: center; background: #0c1519; color: #f2f4ee; }
+.computer-power-status { display: flex; flex-direction: column; align-items: center; gap: 2cqw; }
+.computer-power-status p { margin: 0; font-size: clamp(14px, 2.6cqw, 24px); font-weight: 400; }
+.computer-power-spinner { display: block; width: clamp(30px, 7cqw, 60px); height: auto; animation: computer-power-spin .9s linear infinite; }
+@keyframes computer-power-spin { to { transform: rotate(360deg); } }
+.os-menubar .computer-shutdown { display: grid; place-items: center; color: #294659; padding: 0; width: 2.7cqw; min-width: 20px; aspect-ratio: 1; }
+.computer-shutdown svg { display: block; width: 100%; height: 100%; }
+.computer-shutdown:hover { color: #913f40; }
+.return-moving .return-film, .return-keyboard-moving .return-keyboard-film, .shutdown-to-keyboard .retry-film { visibility: visible; }
+@media (max-width: 700px) {
+  .starting .screen-interface, .shutting-down .screen-interface { position: fixed; left: 16px; top: 50%; transform: translateY(-55%); width: calc(100vw - 32px); height: auto; aspect-ratio: 4/3; max-height: calc(100svh - 100px); z-index: 4; border-radius: 10px; box-shadow: 0 0 0 200vmax #071b12ba; }
+}
+@media (prefers-reduced-motion: reduce) { .computer-power-spinner { animation: none; } }
+.screen-interface, .screen-interface * { cursor: url("/cursors/white-pixel-arrow-outline.svg") 1 1, url("/cursors/white-pixel-arrow-outline.png") 1 1, auto; }
+
+/* Classic Macintosh desktop and desk accessories. */
+.mac-desktop { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; min-height: 0; color: #171717; font-family: Chicago, Geneva, "Courier New", monospace; font-size: clamp(10px, 1.75cqw, 15px); line-height: 1.25; }
+.mac-desktop button, .mac-desktop input, .mac-desktop textarea { font: inherit; }
+.mac-desktop button { color: inherit; touch-action: manipulation; }
+.mac-desktop button:disabled { color: #969696; }
+.mac-desktop button:focus-visible { outline: 1px dotted #111; outline-offset: 2px; }
+.mac-os-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.mac-menubar { position: relative; z-index: 200; min-height: 3.4cqw; padding: .35cqw .8cqw; gap: 0; border-bottom: 1px solid #111; background: linear-gradient(#fff, #f4f4ef); color: #111; font-size: inherit; overflow: visible; }
+.mac-menubar .computer-shutdown { color: #111; width: 2.5cqw; min-width: 17px; margin-right: .5cqw; }
+.mac-menubar .desktop-clock { gap: 1cqw; padding-left: .8cqw; font-size: .92em; }
+.mac-menubar > button { margin-left: .3cqw; }
+.mac-finder-name { font-size: .92em; margin-left: 1cqw; }
+.mac-menu-control { position: relative; }
+.mac-menu-control > button { display: flex; align-items: center; justify-content: center; min-height: 2.8cqw; padding: .2cqw .85cqw; border: 0; border-radius: 0; color: #111; font-weight: 600; white-space: nowrap; }
+.mac-menu-control > button > svg { width: 2.2cqw; min-width: 13px; height: 2.2cqw; min-height: 13px; }
+.mac-menu-control > button.is-open { background: #111; color: #fff; }
+.mac-pull-down { position: absolute; left: 0; top: 100%; min-width: max(27cqw, 170px); padding: .5cqw 0; background: #fcfcf8; border: 1px solid #111; box-shadow: 2px 2px 0 #111; font-weight: 400; }
+.mac-pull-down > button { display: flex; justify-content: space-between; align-items: center; gap: 2cqw; width: 100%; border: 0; border-radius: 0; padding: .7cqw 1.5cqw; text-align: left; color: #111; white-space: nowrap; }
+.mac-pull-down > button:not(:disabled):hover, .mac-pull-down > button:not(:disabled):focus-visible { background: #111; color: #fff; outline: none; }
+.mac-pull-down small { font-size: .9em; }
+.mac-pull-down hr { margin: .4cqw .7cqw; border: 0; border-top: 1px dotted #888; }
+.mac-desktop-area { min-height: 0; background: #a5a5a0; }
+.mac-desktop .desktop-sidebar { background: #f4f4ef9e; border-right: 1px solid #1116; }
+.mac-desktop .desktop-sidebar button { border-radius: 0; color: #171717; }
+.mac-desktop .desktop-sidebar button:hover, .mac-desktop .desktop-sidebar button[aria-pressed=true] { background: #d8d8d2; border-color: #777; }
+.mac-desktop-files { position: absolute; right: 1.2cqw; top: 2cqw; max-height: 74%; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-end; gap: 1.5cqw; }
+.mac-file { display: flex; flex-direction: column; align-items: center; gap: .6cqw; width: 13cqw; padding: .6cqw; border: 0; background: transparent; text-align: center; font-size: max(10px, 1.7cqw); }
+.mac-file svg { display: block; width: 5.6cqw; height: 5.6cqw; min-width: 28px; min-height: 28px; color: #111; filter: drop-shadow(1px 1px 0 #0008); }
+.mac-file > span { max-width: 100%; overflow-wrap: anywhere; padding: .1cqw .4cqw; }
+.mac-desktop-files .mac-file > span, .mac-desktop-trash > span { background: #fffffff0; color: #111; }
+.mac-file.is-selected > span { background: #111; color: #fff; }
+.mac-file.is-selected svg { filter: invert(1) drop-shadow(1px 1px #0008); }
+.mac-desktop-trash { position: absolute; bottom: 1.5cqw; right: 1.2cqw; }
+.mac-window { position: absolute; display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #111; outline: 0; background: #fff; box-shadow: 2px 2px 0 #111, inset 1px 1px 0 #fff; color: #111; }
+.mac-titlebar { position: relative; display: flex; align-items: center; flex-shrink: 0; gap: .6cqw; min-height: 3.4cqw; padding: .4cqw .7cqw; border-bottom: 1px solid #111; background: repeating-linear-gradient(0deg, #ededeb 0 2px, #aaa 2px 3px); user-select: none; touch-action: none; }
+.mac-window.is-active .mac-titlebar { background: repeating-linear-gradient(0deg, #fafaf6 0 2px, #555 2px 3px); }
+.mac-titlebar > span { padding: .1cqw 1cqw; margin: 0 auto; background: #fafaf6; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mac-titlebar button { flex-shrink: 0; display: grid; place-items: center; width: 2cqw; height: 2cqw; min-width: 14px; min-height: 14px; padding: 0; border: 1px solid #111; border-radius: 0; background: #fafaf6; line-height: 1; }
+.mac-titlebar .mac-close-box { font-size: max(12px, 2cqw); }
+.mac-zoom-box::after { content: ''; width: 65%; height: 65%; border: 1px solid #111; }
+.mac-window-body { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; background: #fff; }
+.mac-window-body > .photo-folder { min-height: 0; }
+.mac-window-footer { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; min-height: 2.3cqw; border-top: 1px solid #111; background: #eee; font-size: .8em; color: #666; padding-left: 1cqw; }
+.mac-resize-grip { align-self: stretch; width: 2.7cqw; min-width: 17px; min-height: 15px; border: 0; border-left: 1px solid #111; background: repeating-linear-gradient(135deg, #eee 0 3px, #666 3px 4px); touch-action: none; }
+.mac-info-strip { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 1cqw; padding: .7cqw 1.4cqw; border-bottom: 1px solid #999; background: #f5f5f0; color: #444; font-size: .9em; }
+.mac-info-strip button, .mac-trash-list button, .mac-control-panels > button, .mac-about-items button, .mac-rename-dialog button { padding: .45cqw 1cqw; border: 1px solid #111; border-radius: 2px; background: #f5f5f0; box-shadow: inset 1px 1px #fff, inset -1px -1px #bbb; }
+.mac-folder-items { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 2cqw; padding: 2.5cqw; }
+.mac-folder-items.is-list { flex-direction: column; flex-wrap: nowrap; gap: 0; padding: .7cqw; }
+.mac-folder-items.is-list .mac-file { flex-direction: row; width: 100%; border-bottom: 1px solid #ddd; justify-content: flex-start; gap: 1.5cqw; text-align: left; }
+.mac-folder-items.is-list .mac-file svg { width: 3cqw; height: 3cqw; min-width: 18px; min-height: 18px; }
+.mac-empty-folder { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; padding: 2cqw; color: #666; text-align: center; }
+.mac-empty-folder > svg { width: 6cqw; height: 6cqw; }
+.mac-empty-folder p { margin: 0; }
+.mac-trash-list { display: flex; flex-direction: column; gap: 1cqw; padding: 2cqw; }
+.mac-trash-list > div { display: flex; align-items: center; gap: 1cqw; }
+.mac-trash-list svg { width: 4cqw; height: 4cqw; }
+.mac-trash-list span { flex: 1; }
+.mac-note-pad { display: block; flex: 1; width: 100%; min-height: 0; border: 0; resize: none; outline: none; padding: 2cqw; background: repeating-linear-gradient(#fff 0 23px, #e8e8e0 23px 24px); color: #111; font-size: max(12px, 2cqw); line-height: 24px; user-select: text; }
+.mac-calculator { display: flex; flex: 1; flex-direction: column; gap: 1.5cqw; min-height: 0; padding: 2cqw; background: #d0d0cb; }
+.mac-calculator > output { display: block; text-align: right; background: #f8f8ed; border: 1px solid #111; box-shadow: inset 1px 1px #888; padding: 1cqw; min-height: 5cqw; font-size: 3cqw; overflow: hidden; }
+.mac-calculator-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: .8cqw; }
+.mac-calculator-grid button { border: 1px solid #111; border-radius: 3px; background: #f7f7f0; box-shadow: inset 1px 1px #fff, 1px 1px #777; padding: 0; }
+.mac-calculator-grid button:active { background: #aaa; box-shadow: inset 1px 1px #666; }
+.mac-calc-zero { grid-column: span 2; }
+.mac-calc-equals { grid-row: span 2; }
+.mac-control-panels { display: flex; flex-direction: column; gap: 2cqw; padding: 3cqw; }
+.mac-control-panels > label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1cqw; }
+.mac-control-panels input[type=range] { width: 100%; accent-color: #333; }
+.mac-control-panels input[type=checkbox] { accent-color: #333; }
+.mac-control-panels .mac-checkbox { justify-content: flex-start; }
+.mac-wallpaper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2cqw; padding: 2cqw; }
+.mac-wallpaper-grid .wallpaper-choice { width: 100%; margin: 0; border: 1px solid #aaa; background: #f5f5f0; color: #111; border-radius: 0; font-size: 1.6cqw; }
+.mac-wallpaper-grid .wallpaper-choice[aria-pressed=true] { border: 2px solid #111; padding: calc(1cqw - 1px); }
+.mac-wallpaper-grid .wallpaper-choice small { color: #444; }
+.mac-about { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2cqw; flex: 1; text-align: center; }
+.mac-happy-computer { width: 10cqw; }
+.mac-happy-computer svg { display: block; width: 100%; }
+.mac-about h1 { margin: 1cqw 0 .6cqw; font-size: 3cqw; }
+.mac-about p { margin: 0 0 2cqw; }
+.mac-about-items { display: flex; gap: 1cqw; }
+.mac-rename-dialog { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 56%; z-index: 400; padding: 3cqw; border: 2px solid #111; box-shadow: 2px 2px #111, 0 0 0 1px #fff; background: #eee; }
+.mac-rename-dialog label { display: flex; flex-direction: column; gap: 1cqw; }
+.mac-rename-dialog input { background: #fff; color: #111; border: 1px solid #111; padding: .7cqw; min-width: 0; }
+.mac-rename-dialog > div { display: flex; justify-content: flex-end; gap: 1.5cqw; margin-top: 2cqw; }
+.mac-sleep-screen { position: absolute; inset: 0; z-index: 500; border: 0; padding: 0; background: #080e10; }
+.mac-desktop .photo-folder { color: #111; }
+.mac-desktop .photo-folder-bar { background: #f1f1ec; border-color: #999; }
+.mac-desktop .photo-folder-bar button, .mac-desktop .photo-viewer-controls button { color: #111; background: #f7f7ef; border-color: #111; }
+@container (max-width: 520px) { .mac-finder-name { display: none; }.mac-menubar .desktop-clock { font-size: .85em; gap: .5cqw; }.mac-menu-control > button { padding-inline: .65cqw; } }
+
+/* Fine-grained housing is a separate close-up render. The glass treatment is
+   intentionally scoped to the physical monitor, never to room/keyboard views. */
+.monitor-filter-definitions { position: absolute; pointer-events: none; }
+.monitor-closeup:not(.screen-expanded) .screen-interface { border-radius: 5% / 6%; filter: url("#monitor-glass-bulge"); }
+.monitor-closeup:not(.screen-expanded) .screen-interface::before { content: ''; position: absolute; inset: 0; z-index: 600; pointer-events: none; border-radius: inherit; background: url("/workspace/crt-glass-grain.png") repeat, radial-gradient(ellipse 74% 48% at 30% -8%, #ffffff80, #ffffff12 64%, transparent 66%), linear-gradient(128deg, #fff0 27%, #ffffff08 45%, #fff0 58%); opacity: .36; }
+.monitor-closeup:not(.screen-expanded) .screen-interface::after { z-index: 601; background: radial-gradient(ellipse at center, transparent 47%, #07131652 100%), repeating-linear-gradient(0deg, #08192015 0 1px, transparent 1px 3px); box-shadow: inset 0 0 32px #0714198c, inset 2px 3px 5px #eaf5f329, inset -2px -3px 7px #06111666; }
+@media (max-width: 700px) { .mac-menu-control > button { min-height: 22px; }.mac-titlebar button { min-height: 18px; }.mac-pull-down { min-width: 155px; }.mac-finder-name { display: none; } }
+.mac-modal-shield { position: absolute; inset: 0; z-index: 390; background: #0001; }
+
+.mac-window[hidden] { display: none !important; }
+.mac-desktop .desktop-sidebar .sidebar-minimized-app { display: flex; flex-direction: column; aspect-ratio: auto; min-height: 5.5cqw; gap: .3cqw; flex-shrink: 0; margin-top: .8cqw; padding: .5cqw .15cqw; border: 1px solid #555; box-shadow: inset 1px 1px #fff8; }
+.sidebar-minimized-app svg { width: 3.7cqw; min-width: 20px; height: 3.7cqw; }
+.sidebar-minimized-app small { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(7px, 1.1cqw); }
+.terminal-text-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; background: #101713; color: #d5e5d7; font-family: "Courier New", monospace; font-size: max(11px, 1.7cqw); }
+.terminal-editor-toolbar { display: flex; align-items: center; flex-shrink: 0; gap: 1cqw; padding: .8cqw 1.2cqw; border-bottom: 1px solid #405346; background: #18231c; }
+.terminal-editor-toolbar label { display: flex; align-items: center; flex: 1; min-width: 0; gap: 1cqw; color: #8fa896; }
+.terminal-editor-toolbar input { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #5b7562; background: transparent; color: #e2f0e5; outline: none; padding: .3cqw; }
+.terminal-editor-toolbar button, .terminal-editor-command button { flex-shrink: 0; background: #26392c; border: 1px solid #789781; color: #e2f0e5; padding: .4cqw .8cqw; border-radius: 0; }
+.terminal-editor-buffer { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.terminal-line-numbers { margin: 0; padding: 1.2cqw .8cqw; min-width: 4ch; background: #111b15; color: #698671; border-right: 1px solid #304436; text-align: right; overflow: hidden; font: inherit; line-height: 1.5; user-select: none; }
+.terminal-editor-input { flex: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 1.2cqw; resize: none; background: #101713; color: #d5e5d7; caret-color: #e3ffe9; border: 0; border-radius: 0; outline: 0; font: inherit; line-height: 1.5; tab-size: 2; user-select: text; }
+.terminal-editor-status { display: flex; flex-shrink: 0; gap: 1.5cqw; min-width: 0; padding: .5cqw 1cqw; background: #26392c; color: #b4cdbb; font-size: .8em; }
+.terminal-editor-status span:last-child { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.terminal-editor-command { display: flex; flex-shrink: 0; align-items: center; gap: .7cqw; padding: .65cqw 1cqw; background: #101713; border-top: 1px solid #405346; }
+.terminal-editor-command > span { color: #a7d8b4; }
+.terminal-editor-command input { width: 100%; min-width: 0; padding: .3cqw; color: #e2f0e5; caret-color: #fff; background: transparent; border: 0; outline: none; }
+.terminal-editor-input::placeholder, .terminal-editor-command input::placeholder { color: #6f8b77; }
+
+.desktop-system-symbol { width: 8cqw; margin-bottom: 1cqw; }.desktop-system-symbol svg { display: block; width: 100%; }
+
+.rain-wallpaper { position: absolute; inset: 0; overflow: hidden; background: url('/workspace/psychedelic-rain.png') center / cover; pointer-events: none; }
+.rain-wallpaper canvas { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; mix-blend-mode: screen; }
+.rain-preview { background: url('/workspace/psychedelic-rain.png') center / cover; }
+.mac-file[draggable="true"] { -webkit-user-drag: element; }
+
+@media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+  .monitor-closeup:not(.screen-expanded) .scene-depth {
+    transform: perspective(150cqw) translate(var(--look-x, 0%), var(--look-y, 0%))
+      rotateX(var(--look-tilt-x, 0deg)) rotateY(var(--look-tilt-y, 0deg)) scale(1.025);
+    transition: transform 600ms cubic-bezier(.25,.45,.25,1);
+  }
+}
+
+.live-room { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-pendant .pull-chain { position: absolute; background: transparent; border: 0; touch-action: none; }
+.lights-out .screen-interface { filter: brightness(.72); box-shadow: 0 0 5vw #75b6d34d; }
+
+.keyboard-moving .scene-depth,
+.retry-moving .scene-depth,
+.shutdown-to-keyboard .scene-depth {
+  transform: scale(var(--arrival-scale, 1));
+}
+
+.drawer-pull {
+  display: none;
+  position: absolute;
+  translate: -50% -50%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+:is(.desk, .drawer) .drawer-pull[style] { display: block; }
+.drawer-pull:active { cursor: grabbing; }
+.drawer-pull.monitor-hotspot { touch-action: none; }
+.monitor-closeup:not(.screen-expanded) .lights-out .screen-interface {
+  filter: url("#monitor-glass-bulge") brightness(.72);
+}
+
+.monitor-hotspot {
+  position: absolute;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #b6ffab;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.monitor-hotspot:is(:hover,:focus-visible,:active) { opacity: 1; outline: none; }
+.monitor-hotspot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.monitor-hotspot polygon {
+  pointer-events: fill;
+  fill: #aaff990b;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px #124322);
+}
+.monitor-hotspot span {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 3px);
+  background: #b6ffab;
+  color: #102f1d;
+  font: 600 clamp(10px, .86vw, 14px)/1.4 monospace;
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+@media (min-width: 701px) {
+  .monitor-closeup:not(.screen-expanded) .screen-interface {
+    width: 55.9%;
+    left: 22.05%;
+    top: 12.85%;
+    height: 74.3%;
+    clip-path: inset(0 round 5% / 6%);
+  }
+  .monitor-closeup:not(.screen-expanded) .mac-menubar { padding-inline: 3.6cqw; }
+}
+
+.keyboard-computer-hotspot { z-index: 5; }
+.keyboard-computer-hotspot span,
+.drawer .monitor-hotspot:not(.drawer-pull) span {
+  left: 50%;
+  bottom: auto;
+  top: calc(100% + 3px);
+  translate: -50% 0;
+}
+@media (hover: none) {
+  .keyboard-computer-hotspot, .drawer .monitor-hotspot { opacity: 1; }
+}
+
+.chair-swivel.monitor-hotspot { display: none; touch-action: none; cursor: grab; }
+.desk .chair-swivel[style] { display: block; }
+.chair-swivel:active { cursor: grabbing; }
+
+.note-start {
+  display: none;
+  position: absolute;
+  translate: -50% -50%;
+  z-index: 6;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: manipulation;
+}
+.note-start[style] { display: block; }
+.note-start:focus-visible { outline: 2px solid #16833f; }
+.chair-swivel:disabled { visibility: hidden; }
+
+.chair-swivel.monitor-hotspot polygon { fill: transparent; stroke: none; filter: none; }
+.live-pendant .pull-chain {
+  padding: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.chair-swivel::before, .pull-chain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.6px solid currentColor;
+  pointer-events: none;
+}
+.chair-swivel::before { inset: 4%; }
+.pull-chain.monitor-hotspot span {
+  left: 50%;
+  top: calc(100% + 4px);
+  bottom: auto;
+  translate: -50% 0;
+}
+.lights-out .live-pendant .pull-chain { opacity: 1; }
+
+
+.wall-mirror { display: none; }
+:is(.desk,.drawer) .wall-mirror[style] { display: block; }
+.wall-mirror.monitor-hotspot span {
+  left: auto;
+  right: 0;
+  width: max-content;
+  max-width: min(65vw, 23em);
+}
+.drawer .wall-mirror.monitor-hotspot span { top: calc(100% + 4px); bottom: auto; }
+.wall-mirror[aria-pressed="true"] { opacity: 1; }
+.wall-mirror[aria-pressed="true"] polygon { fill: transparent; }
+@media (hover: none) {
+  .desk .wall-mirror { opacity: 1; }
+}
+
+.mirror .wall-mirror[style] { display: block; opacity: 1; }
+.mirror .wall-mirror span { pointer-events: auto; right: 50%; translate: 50% 0; bottom: calc(100% + 8px); }
+.wall-mirror:disabled { display: none !important; }
+.desk-back.mirror-back {
+  position: absolute;
+  top: 50%;
+  left: max(6px, calc(var(--mirror-left, 25%) - 104px));
+  translate: 0 -50%;
+  width: 90px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 24px;
+  font: 14px monospace;
+}
+@media(max-width: 580px) {
+  .desk-back.mirror-back { width: 64px; font-size: 12px; gap: 2px; }
+  .mirror .wall-mirror span { bottom: calc(100% + 2px); }
+}

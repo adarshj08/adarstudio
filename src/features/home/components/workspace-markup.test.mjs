@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+
+// Compile the actual components for a DOM-independent SSR regression check.
+// No browser, new test package, or application runtime configuration is needed.
+const loadPackage = createRequire(import.meta.url);
+const folder = path.dirname(fileURLToPath(import.meta.url));
+const modules = new Map();
+function loadSource(file) {
+  if (file.endsWith(".json")) return JSON.parse(readFileSync(file, "utf8"));
+  if (modules.has(file)) return modules.get(file).exports;
+  const sourceModule = { exports: {} };
+  modules.set(file, sourceModule);
+  const code = ts.transpileModule(readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+  const loadDependency = name => {
+    if (!name.startsWith(".")) return loadPackage(name);
+    const base = path.resolve(path.dirname(file), name);
+    const resolved = [base, base + ".ts", base + ".tsx"].find(existsSync);
+    assert.ok(resolved, "Missing component dependency: " + name);
+    return loadSource(resolved);
+  };
+  new Function("module", "exports", "require", code)(sourceModule, sourceModule.exports, loadDependency);
+  return sourceModule.exports;
+}
+
+const { WorkspaceEntrance } = loadSource(path.join(folder, "workspace-entrance.tsx"));
+const { TypingGame } = loadSource(path.join(folder, "typing-game.tsx"));
+const { TypingResults } = loadSource(path.join(folder, "typing-results.tsx"));
+const { MacDesktop } = loadSource(path.join(folder, "mac-desktop.tsx"));
+const { ComputerPowerScreen, ComputerShutdownButton } = loadSource(path.join(folder, "computer-power.tsx"));
+
+function assertNoNativeImageDragTargets(html) {
+  assert.doesNotMatch(html, /<img\b/i);
+  assert.doesNotMatch(html, /\bposter=/i);
+}
+
+test("desk has object hotspots and no native image or poster drag targets", () => {
+  const html = renderToStaticMarkup(React.createElement(WorkspaceEntrance));
+  assertNoNativeImageDragTargets(html);
+  assert.equal((html.match(/<button\b/g) ?? []).length, 7);
+  assert.match(html, /aria-label="mirror"/);
+  assert.match(html, /aria-label="Start typing test"/);
+  assert.match(html, /aria-label="Rotate chair"/);
+  assert.doesNotMatch(html, />rotate</i);
+  assert.match(html, />lights</);
+  assert.match(html, /aria-label="File drawer"/);
+  assert.match(html, /aria-label="Room light"/);
+  for (const label of ["Click the computer to explore", "Play the keyboard", "Back to the desk", "Enter computer", "Skip animation"]) {
+    assert.ok(!html.includes(">" + label + "<"), "Unexpected visible navigation label: " + label);
+  }
+});
+
+test("keyboard has sixty semantic key targets, a display, and no draggable images", () => {
+  const html = renderToStaticMarkup(React.createElement(TypingGame, { onComplete() {} }));
+  assertNoNativeImageDragTargets(html);
+  assert.equal((html.match(/class="physical-key"/g) ?? []).length, 60);
+  assert.match(html, /aria-label="Exit typing game and open computer desktop"/);
+  assert.doesNotMatch(html, /keyboard-photo|keyboard-key-surface/);
+  assert.match(html, /aria-label="Space"/);
+  assert.match(html, /aria-label="Backspace"/);
+  assert.match(html, /class="keyboard-display-timer">30s/);
+  assert.match(html, /<textarea\b/);
+});
+
+test("results offer retry and access to the computer", () => {
+  const html = renderToStaticMarkup(React.createElement(TypingResults, {
+    result: { wpm: 40, rawWpm: 42, accuracy: 98, correct: 100, errors: 2, keystrokes: 105, seconds: 30 },
+    onRetry() {}, onComputer() {}, onShutdown() {},
+  }));
+  assert.match(html, /Try again/);
+  assert.match(html, /Computer ▣/);
+  assert.match(html, /Open computer desktop/);
+});
+
+
+test("photo folder includes both supplied photographs", () => {
+  const { PhotoFolder } = loadSource(path.join(folder, "photo-folder.tsx"));
+  const html = renderToStaticMarkup(React.createElement(PhotoFolder));
+  assert.equal((html.match(/class="photo-file"/g) ?? []).length, 2);
+  const originals = {
+    "IMG_20261229_104933.png": "0d3b3b85440f2121cd55f38a3418783ef134f6a2452373de6c33f1bbcdd9339f",
+    "IMG_20261229_110916.jpg": "34ec9fcd8c83171226b686e81e1e72eee3e05b3d7e966c925f2c9a292976fb87",
+  };
+  for (const [name, digest] of Object.entries(originals)) {
+    assert.ok(html.includes(name));
+    const published = readFileSync(path.resolve(folder, "../../../../public/photos", name));
+    assert.equal(createHash("sha256").update(published).digest("hex"), digest, "Photograph must retain the original bytes");
+  }
+});
+
+
+test("computer power states announce shutdown and keep startup visually blank", () => {
+  const shutdown = renderToStaticMarkup(React.createElement(ComputerPowerScreen, { phase: "shutting-down" }));
+  assert.match(shutdown, /role="status"/);
+  assert.match(shutdown, /Shutting down/);
+  assert.match(shutdown, /computer-power-spinner/);
+  assert.match(shutdown, /aria-busy="true"/);
+  const starting = renderToStaticMarkup(React.createElement(ComputerPowerScreen, { phase: "starting" }));
+  assert.match(starting, /class="typing-sr-only" role="status">Starting computer/);
+  assert.doesNotMatch(starting, /computer-power-spinner/);
+  const button = renderToStaticMarkup(React.createElement(ComputerShutdownButton, { onShutdown() {} }));
+  assert.match(button, /aria-label="Shut down computer"/);
+});
+
+
+test("Desktop exposes its standard menus, disk, Trash and existing sidebar", () => {
+  const html = renderToStaticMarkup(React.createElement(MacDesktop, {
+    wallpaper: "mountain-cycle", onWallpaper() {}, onOpenGame() {}, onShutdown() {}, onRestart() {},
+  }, React.createElement(ComputerShutdownButton, {key:"power",onShutdown(){}}), React.createElement("button", {key:"expand"}, "Expand"), React.createElement("time", {key:"clock"}, "12:00 p.m.")));
+
+  for (const menu of ["System", "File", "Edit", "View", "Special"]) assert.ok(html.includes(`aria-label="${menu} menu"`));
+  for (const label of ["Open Disk", "Open Trash", "Applications", "Wallpapers"]) assert.ok(html.includes(`aria-label="${label}"`));
+  assert.doesNotMatch(html, /Apple menu|Macintosh|>Finder</);
+  assertNoNativeImageDragTargets(html);
+});

@@ -21,54 +21,51 @@ Thumbs.db
 *.swo
 *.log
 
-# Private agent session notes; project instructions remain versioned
-/AGENT_HANDOFF.md
+# Only the root README is published
+*.[mM][dD]
+!/README.md
+/rendering-review/
 
-# Reference-only input images; published copies live under public/
-/markdown/refrence/
+# Local sources and rendering studies
+/markdown/
 /photo/
 /papernote/
-
-# Reproducible Blender renders, diagnostics, patch backups and auto-saves
-/blender/output/
-*.blend[0-9]*
+/blender/
 __pycache__/
 *.py[cod]
-
-# Superseded visual exports (current app uses keyboard-note and *-note-hd clips)
-/public/workspace/keyboard/
-/public/workspace/keyboard-v2/
-/public/workspace/enter-keyboard.mp4
-/public/workspace/enter-keyboard-v2.mp4
-/public/workspace/enter-keyboard-hd.mp4
-/public/workspace/enter-monitor.mp4
-/public/workspace/enter-monitor-v2.mp4
-/public/workspace/enter-monitor-hd.mp4
-/public/workspace/keyboard-to-monitor-v2.mp4
-/public/workspace/keyboard-to-monitor-hd.mp4
-/public/workspace/monitor-to-keyboard-v2.mp4
-/public/workspace/monitor-to-keyboard-hd.mp4
-/public/workspace/room-wide.png
-/public/workspace/room-wide-v2.png
-/public/workspace/monitor-closeup.png
-/public/workspace/monitor-closeup-v2.png
+/public/notes/
 /public/cursors/white-arrow.*
 /public/cursors/white-pixel-arrow.*
 /public/wallpapers/blue-white-desktop.png
 /public/wallpapers/winter-forest-lake.png
 /public/wallpapers/*.prompt.txt
 
-# Diagnostic previews and metadata from retired camera experiments
-/public/workspace/room-camera/directions.png
-/public/workspace/room-wide-depth.png
-/public/workspace/room-depth-layout.json
-/public/workspace/camera-layout.json
+# Keep only the live room and its runtime assets
+/public/workspace/*
+!/public/workspace/Light_On.glb
+!/public/workspace/Light_On.json
+!/public/workspace/room-diffuse.json
+!/public/workspace/room-diffuse.png
+!/public/workspace/crt-barrel-map.png
+!/public/workspace/crt-glass-grain.png
+!/public/workspace/psychedelic-rain.png
+!/public/workspace/keyboard-note/
+/public/workspace/keyboard-note/*
+!/public/workspace/keyboard-note/layout.json
 
-# Rest-key render intermediates; regenerate with render_keyboard_note.py -- key-rest
-# Keep pressed-key fixtures and packed deltas: the app/tests still need those.
-/public/workspace/keyboard-note/rest-patches/
+# Offline renderers and their fixture tests
+/src/features/home/components/desk-scene.tsx
+/src/features/home/components/keyboard-compositor.ts
+/src/features/home/components/keyboard-key-surface.tsx
+/src/features/home/components/room-camera-surface.tsx
+/src/features/home/components/room-camera.ts
+/src/features/home/components/room-parallax-layers.tsx
+/src/features/home/components/workspace-renderer.ts
+/src/features/home/components/room-camera.test.mjs
+/src/features/home/components/key-rendering.test.mjs
+/src/features/home/components/keyboard-compositor.test.mjs
+/src/features/home/components/legacy-*.test.mjs
 
-# Local deployment and test-tool caches
 .vercel/
 .netlify/
 playwright-report/

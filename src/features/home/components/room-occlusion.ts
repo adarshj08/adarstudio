@@ -1,0 +1,188 @@
+import * as THREE from "three";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+
+const vertexShader = `
+  varying vec2 st;
+  void main() {
+    st = uv;
+    gl_Position = vec4(position.xy,0.,1.);
+  }
+`;
+const reconstruct = `
+  varying vec2 st;
+  uniform sampler2D depthTex;
+  uniform mat4 inverseProjection;
+  vec3 viewPoint(vec2 p) {
+    float z = texture2D(depthTex,p).x;
+    vec4 v = inverseProjection * vec4(p*2.-1.,z*2.-1.,1.);
+    return v.xyz/v.w;
+  }
+`;
+
+// Integrate the visible cosine-weighted arc in three planes through the eye.
+// Store linear depth alongside visibility for the edge-aware upsample.
+const horizons = reconstruct + `
+  uniform vec2 pixel;
+  uniform vec2 focal;
+  float arc(float h,float n) {
+    return .25 * (cos(n)-cos(2.*h-n)+2.*h*sin(n));
+  }
+  vec3 derivativeAt(vec3 p,vec2 delta) {
+    vec3 a = p-viewPoint(st-delta), b = viewPoint(st+delta)-p;
+    return abs(a.z)<abs(b.z) ? a : b;
+  }
+  void main() {
+    vec3 p = viewPoint(st);
+    vec3 normalRaw = cross(derivativeAt(p,vec2(pixel.x,0.)),derivativeAt(p,vec2(0.,pixel.y)));
+    vec3 N = normalRaw / max(length(normalRaw),1e-12);
+    vec3 V = normalize(-p);
+    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    float visible = 0.;
+    const float radius = .24;
+    for(int i=0;i<3;i++) {
+      float angle = (float(i)+jitter)*1.04719755;
+      vec2 dir = vec2(cos(angle),sin(angle));
+      vec3 T = normalize(vec3(dir,0.)-V*dot(V.xy,dir));
+      vec2 projected = vec2(dot(N,V),dot(N,T));
+      float n = atan(projected.y,max(.0001,projected.x));
+      vec2 limits = vec2(-sin(n),sin(n));
+      vec2 reach = dir * min(vec2(.12),radius*focal/(-p.z));
+      for(int j=1;j<=5;j++) {
+        float t = (float(j)-.55*jitter)/5.;
+        vec2 delta = dir*pixel + reach*t*t;
+        for(int side=0;side<2;side++) {
+          vec2 q = st + (side==0 ? delta : -delta);
+          if(any(lessThan(q,vec2(0.))) || any(greaterThan(q,vec2(1.)))) continue;
+          vec3 d = viewPoint(q)-p;
+          float dist = max(.00001,length(d));
+          float cosine = dot(d,V)/dist - .035;
+          limits[side] += max(0.,cosine-limits[side]) * (1.-smoothstep(.04,radius,dist));
+        }
+      }
+      vec2 h = acos(clamp(limits,-1.,1.));
+      visible += length(projected)*(arc(h.x,n)+arc(-h.y,n));
+    }
+    gl_FragColor = vec4(clamp(visible/3.,0.,1.),-p.z,0.,1.);
+  }
+`;
+
+const composite = reconstruct + `
+  uniform sampler2D imageTex, aoTex;
+  uniform vec2 aoSize;
+  uniform mat4 cameraWorld;
+  uniform vec3 swivel;
+  uniform float spin;
+  uniform vec2 focal;
+  void main() {
+    float depth = -viewPoint(st).z;
+    vec2 pos = st*aoSize-.5;
+    float sum = .001, weights = .001;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
+      vec2 cell = floor(pos+.5)+vec2(float(x),float(y));
+      vec2 sampleAO = texture2D(aoTex,(cell+.5)/aoSize).rg;
+      vec2 delta = cell-pos;
+      float w = exp(-.8*dot(delta,delta)-abs(depth-sampleAO.y)/(.009+.006*depth));
+      weights += w;
+      sum += w*sampleAO.x;
+    }
+    gl_FragColor = texture2D(imageTex,st);
+    // Reconstruct the tangential screen velocity of the rotating upholstery.
+    // The lift, casters and distant room stay sharp.
+    if (abs(spin) > .1) {
+      vec3 eye = viewPoint(st);
+      vec3 r = (cameraWorld*vec4(eye,1.)).xyz-swivel;
+      if (r.y > .095 && r.y < 1.08 && dot(r.xz,r.xz)<.47) {
+        vec3 velocity = vec3(r.z,0.,-r.x)*mat3(cameraWorld);
+        vec2 trail = focal*(velocity.xy+eye.xy*velocity.z/depth)*spin*.004/depth;
+        trail /= max(1.,length(trail)*140.);
+        gl_FragColor.rgb = gl_FragColor.rgb*.4
+          + .2*(texture2D(imageTex,st-trail*.5).rgb+texture2D(imageTex,st+trail*.5).rgb)
+          + .1*(texture2D(imageTex,st-trail).rgb+texture2D(imageTex,st+trail).rgb);
+      }
+    }
+    gl_FragColor.rgb *= mix(.55,1.,sum/weights);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+    gl_FragColor.rgb += grain*.009;
+  }
+`;
+
+export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.PerspectiveCamera) {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const width = Math.min(size.x,1920), height = Math.round(width*size.y/size.x);
+  // Float targets can support fewer samples than the default canvas.
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const sampleCounts = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES) as Int32Array;
+  const samples = sampleCounts.some(count=>count>=2) ? 2 : 0;
+  const depth = new THREE.DepthTexture(width,height);
+  const scene = new THREE.WebGLRenderTarget(width,height,{
+    type:THREE.HalfFloatType, depthTexture:depth, samples,
+  });
+  const ao = new THREE.WebGLRenderTarget(800,450,{
+    type:THREE.HalfFloatType, format:THREE.RGFormat, depthBuffer:false,
+    minFilter:THREE.NearestFilter, magFilter:THREE.NearestFilter,
+  });
+  const focal = new THREE.Vector2();
+  const uniforms = {
+    cameraWorld:{value:camera.matrixWorld}, swivel:{value:new THREE.Vector3()}, spin:{value:0},
+    depthTex:{value:depth}, inverseProjection:{value:camera.projectionMatrixInverse},
+    pixel:{value:new THREE.Vector2(1/width,1/height)}, focal:{value:focal},
+    imageTex:{value:scene.texture}, aoTex:{value:ao.texture},
+    aoSize:{value:new THREE.Vector2(ao.width,ao.height)},
+  };
+  const pass = (fragmentShader:string) => new THREE.ShaderMaterial({
+    uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,
+  });
+  const evaluate = pass(horizons), finish = pass(composite);
+  const quad = new FullScreenQuad(evaluate);
+  return {
+    render(world:THREE.Scene,pivot:THREE.Vector3,spin:number) {
+      uniforms.swivel.value.copy(pivot);
+      uniforms.spin.value = spin;
+      const matrix = camera.projectionMatrix.elements;
+      focal.set(matrix[0]*.5,matrix[5]*.5);
+      renderer.setRenderTarget(scene);
+      renderer.render(world,camera);
+      renderer.setRenderTarget(ao);
+      quad.material = evaluate;
+      quad.render(renderer);
+      renderer.setRenderTarget(null);
+      quad.material = finish;
+      quad.render(renderer);
+    },
+    dispose() {
+      quad.dispose();
+      evaluate.dispose();
+      finish.dispose();
+      scene.dispose();
+      ao.dispose();
+    },
+  };
+}
+
+// World-space motes move with camera parallax, keeping the idle frame cache.
+export function roomDust() {
+  const positions = new Float32Array(260*3);
+  let seed = 137;
+  const random = () => (seed = (seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<positions.length;i+=3) {
+    positions[i] = (random()-.5)*4.8;
+    positions[i+1] = .4+random()*2.7;
+    positions[i+2] = -.7+random()*3.3;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  const material = new THREE.PointsMaterial({
+    color:0xffedcc,size:.003,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace("#include <logdepthbuf_vertex>",
+      "gl_PointSize = clamp(gl_PointSize,1.,3.);\n#include <logdepthbuf_vertex>");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",`
+      diffuseColor.a *= 1.-smoothstep(.08,.5,length(gl_PointCoord-.5));
+      #include <opaque_fragment>
+    `);
+  };
+  return new THREE.Points(geometry,material);
+}

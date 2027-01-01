@@ -102,7 +102,7 @@ export function refineMouse(scene: THREE.Object3D) {
 }
 
 // Project the housing vertices and walk their outer contour in screen space.
-export function housingOutline(scene:THREE.Object3D, names:string[], movingRoot?:THREE.Object3D, outline:"contour"|"square"="contour") {
+export function screenHull(scene:THREE.Object3D, names:string[], movingRoot?:THREE.Object3D) {
   const vertices: THREE.Vector3[] = [];
   const inverse = movingRoot?.matrixWorld.clone().invert();
   for (const name of names) {
@@ -116,6 +116,9 @@ export function housingOutline(scene:THREE.Object3D, names:string[], movingRoot?
     }
   }
   const points = vertices.map(()=>new THREE.Vector3());
+  const transform=new THREE.Matrix4(), previous=new THREE.Matrix4();
+  let lastWidth=0,lastHeight=0;
+  let hull:THREE.Vector3[]|undefined;
   function half(sorted:THREE.Vector3[]) {
     const edge: THREE.Vector3[] = [];
     for(const p of sorted) {
@@ -129,17 +132,59 @@ export function housingOutline(scene:THREE.Object3D, names:string[], movingRoot?
     edge.pop();
     return edge;
   }
-  return (button:HTMLButtonElement,camera:THREE.Camera,width:number,height:number) => {
+  return (camera:THREE.Camera,width:number,height:number) => {
     movingRoot?.updateWorldMatrix(true,false);
+    transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(movingRoot) transform.multiply(movingRoot.matrixWorld);
+    // Audio meters, the balloon and other props can animate independently.
+    if(hull && width===lastWidth && height===lastHeight && previous.equals(transform)) return hull;
+    previous.copy(transform);
+    lastWidth=width;
+    lastHeight=height;
     points.forEach((p,i)=>{
-      p.copy(vertices[i]);
-      if (movingRoot) p.applyMatrix4(movingRoot.matrixWorld);
-      p.project(camera);
+      p.copy(vertices[i]).applyMatrix4(transform);
       p.x=(1+p.x)*width/2;
       p.y=(1-p.y)*height/2;
     });
     points.sort((a,b)=>a.x-b.x || a.y-b.y);
-    const hull = half(points).concat(half(points.reverse()));
+    hull=half(points).concat(half(points.reverse()));
+    return hull;
+  };
+}
+
+// The LED hand extends above its HTML button, in a layer over the WebGL room.
+// Cut only the projected balloon silhouette out of that layer.
+export function balloonOcclusion(group:THREE.Group) {
+  group.updateWorldMatrix(true,true);
+  const project=screenHull(group,["Balloon_Body"],group);
+  return (button:HTMLButtonElement,camera:THREE.Camera,width:number,height:number,
+    bounds:{x:number,y:number,radius:number,height:number}) => {
+    const style=button.style;
+    const left=parseFloat(style.left), top=parseFloat(style.top);
+    const tip=left+parseFloat(style.width)/2;
+    // Allow for the rotated hand, hover enlargement and glow. Skip mesh
+    // projection entirely while the balloon is away from the pointer.
+    if (Math.abs(bounds.x*width-tip)>bounds.radius*width+100 ||
+        (bounds.y+bounds.height)*height<top-120 || (bounds.y-bounds.height)*height>top+20) {
+      if (style.clipPath) style.clipPath="";
+      return;
+    }
+    const points=project(camera,width,height).map(p=>
+      (p.x-left).toFixed(1)+"px "+(p.y-top).toFixed(1)+"px");
+    const outer="-200vw -200vh,200vw -200vh,200vw 200vh,-200vw 200vh,-200vw -200vh";
+    style.clipPath="polygon(evenodd,"+outer+","+points.join(",")+","+points[0]+")";
+  };
+}
+
+export function housingOutline(scene:THREE.Object3D, names:string[], movingRoot?:THREE.Object3D, outline:"contour"|"square"="contour") {
+  const project=screenHull(scene,names,movingRoot);
+  let previousHull:THREE.Vector3[]|undefined;
+  let previousButton:HTMLButtonElement|undefined;
+  return (button:HTMLButtonElement,camera:THREE.Camera,width:number,height:number) => {
+    const hull=project(camera,width,height);
+    if(hull===previousHull && button===previousButton) return;
+    previousButton=button;
+    previousHull=hull;
     const {min,max} = new THREE.Box3().setFromPoints(hull);
     if (outline === "square") {
       // Center the frame around the projected seat while retaining the polygon hit area.

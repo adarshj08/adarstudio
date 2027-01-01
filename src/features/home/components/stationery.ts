@@ -71,7 +71,9 @@ export function penMotion(mesh:THREE.Mesh,index:number) {
   function release(cancel=false){
     if(phase!=="held") return;
     begin();
-    inCup=cancel || Math.abs(target.x-center)<=.067;
+    // The marked catch area is a vertical strip, independent of height.
+    // Use the final drag position even if the last frame is still easing.
+    inCup=cancel || Math.abs(target.x-center)<=.071;
     // Complete the lift even on a quick flick before integrating the fall.
     target.y=Math.max(target.y,clearance+.05);
     prepare=start.y<clearance ? .19 : .045;
@@ -94,6 +96,7 @@ export function penMotion(mesh:THREE.Mesh,index:number) {
       if(lift<1 && start.y<clearance){
         mesh.position.x=lerp(x,mesh.position.x,THREE.MathUtils.smoothstep(lift,.65,1));
       }
+      if(lift===1) mesh.position.x=target.x;
       mesh.position.z=lerp(start.z,depth,lift);
       mesh.quaternion.slerpQuaternions(rotation,upright,lift);
       if(lift===1 && last.distanceToSquared(mesh.position)<1e-10) mesh.position.copy(target).setZ(depth);
@@ -137,7 +140,7 @@ export function penMotion(mesh:THREE.Mesh,index:number) {
   return {mesh,grab,drag,release,update,
     toggle(){
       grab();
-      target.x=inCup?.50:center;
+      target.x=inCup ? .50 : center;
       release();
     },
     reset(){if(!inCup || phase!=="idle"){grab();release(true);}}
@@ -151,6 +154,7 @@ export function writingPen(mesh:THREE.Mesh) {
   const half=mesh.geometry.boundingBox!.max.y;
   const nib=new THREE.Mesh(new THREE.ConeGeometry(.0078,.021,16),
     new THREE.MeshStandardMaterial({color:0x97aabd,metalness:.65,roughness:.34}));
+  nib.name="Writing nib";
   nib.rotation.z=Math.PI;
   nib.position.y=-half-.0105;
   nib.visible=false;

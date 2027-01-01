@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "WATCHPACK_POLLING=1500 next dev --webpack",
     "test": "node --test src/features/home/components/*.test.mjs",
     "build": "next build",
     "start": "next start",

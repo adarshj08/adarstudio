@@ -326,8 +326,118 @@ test("camera motion reuses lighter buffers and restores full detail on arrival",
   assert.equal(targets[0],targets[3]);
   assert.equal(targets[0].samples,0);
   assert.equal(targets[0].width,1440);
+  assert.equal(targets[1],targets[4]);
+  assert.equal(targets[1].width*3,targets[0].width);
+  assert.equal(targets[1].height*3,targets[0].height);
+  assert.equal(targets[7].width,800);
+  assert.equal(materials.at(-1).uniforms.aoTex.value,targets[7].texture);
   assert.equal(targets[6].width,2400);
   assert.equal(targets[6].samples,2);
   assert.equal(materials.at(-1).uniforms.depthTex.value,targets[6].depthTexture);
   pass.dispose();
+});
+
+test("unchanged camera and geometry skip outline work while moved and remounted targets update",async()=>{
+  const {housingOutline}=await import("./desk-details.ts");
+  const scene=new THREE.Scene(),mesh=new THREE.Mesh(new THREE.BoxGeometry());
+  mesh.name="prop";
+  scene.add(mesh);
+  scene.updateMatrixWorld(true);
+  const camera=new THREE.PerspectiveCamera();
+  camera.position.z=3;
+  camera.updateMatrixWorld();
+  let writes=0;
+  const button={style:{},querySelector:()=>({setAttribute:()=>{writes++;}})};
+  const outline=housingOutline(scene,["prop"],mesh);
+  for(let i=0;i<60;i++) outline(button,camera,800,450);
+  assert.equal(writes,1);
+  mesh.position.x+=.1;
+  outline(button,camera,800,450);
+  camera.position.z+=.1;
+  camera.updateMatrixWorld();
+  outline(button,camera,800,450);
+  outline(button,camera,900,450);
+  outline({...button},camera,900,450);
+  assert.equal(writes,5);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
+test("painted plaster shares a repeatable filtered tile and preserves wall lighting",async()=>{
+  const {plasterTexture,addWallPlaster}=await import("./surface-relief.ts");
+  const tile=plasterTexture(),second=plasterTexture();
+  assert.deepEqual(tile.image.data,second.image.data);
+  assert.equal(tile.wrapS,THREE.RepeatWrapping);
+  assert.equal(tile.wrapT,THREE.RepeatWrapping);
+  assert.equal(tile.generateMipmaps,true);
+  assert.equal(tile.minFilter,THREE.LinearMipmapLinearFilter);
+  for(const side of [true,false]){
+    const mat=new THREE.MeshStandardMaterial();
+    mat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace("#include <transmission_fragment>",
+        "totalDiffuse *= bakeWeight;\n#include <transmission_fragment>");
+    };
+    addWallPlaster(mat,tile,side);
+    const shader={...THREE.ShaderLib.standard,uniforms:{}};
+    mat.onBeforeCompile(shader,{});
+    assert.equal(shader.uniforms.wallPlaster.value,tile);
+    assert.ok(shader.fragmentShader.includes(side?"vec3(0.,0.,-1.)":"vec3(1.,0.,0.)"));
+    assert.match(shader.fragmentShader,/totalDiffuse \*= bakeWeight;[\s\S]*totalDiffuse\*=clamp/);
+    mat.dispose();
+  }
+  tile.dispose();
+  second.dispose();
+});
+
+test("sage cloth preserves floor shadows and samples the pile without the outer hem",async()=>{
+  const {installCloth}=await import("./surface-relief.ts");
+  const png=await readFile(new URL("../../../../public/workspace/sage-cloth.png",import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[828,658]);
+  const mat=new THREE.MeshStandardMaterial({normalMap:new THREE.Texture()});
+  const cloth=new THREE.Texture();
+  mat.onBeforeCompile=shader=>{shader.uniforms.roomDiffuse={value:"baked"};};
+  installCloth(mat,cloth);
+  assert.equal(mat.map,cloth);
+  assert.equal(mat.normalMap,null);
+  assert.equal(cloth.colorSpace,THREE.SRGBColorSpace);
+  assert.ok(mat.roughness>.95);
+  assert.equal(mat.metalness,0);
+  const shader={...THREE.ShaderLib.standard,uniforms:{}};
+  mat.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.roomDiffuse.value,"baked");
+  assert.match(shader.fragmentShader,/floorPoint=bakePosition.xz/);
+  assert.match(shader.fragmentShader,/textureGrad\(map,uv/);
+  assert.match(shader.fragmentShader,/pileTilt/);
+  cloth.dispose();
+  mat.dispose();
+});
+
+test("the balloon masks the monitor hand above the bezel and clears it after dragging away",async()=>{
+  const {heliumBalloon}=await import("./helium-balloon.ts");
+  const {balloonOcclusion}=await import("./desk-details.ts");
+  const button=Object.assign(new EventTarget(),{style:{},setPointerCapture(){}});
+  const model=await loadBalloon();
+  const balloon=heliumBalloon(button,{getBoundingClientRect:()=>({width:1000,height:600})},model);
+  const mask=balloonOcclusion(model);
+  const monitor={style:{left:"400px",width:"200px",top:"240px",clipPath:""}};
+  const camera=deskCamera(5/3);
+  deskParallax(camera,1,-1);
+  camera.updateMatrixWorld();
+  function move(name,clientX,clientY){
+    button.dispatchEvent(Object.assign(new Event(name),{button:0,pointerId:1,clientX,clientY}));
+    balloon.update(camera,true,1/60,false,1);
+    mask(monitor,camera,1000,600,balloon.bounds);
+  }
+  move("pointerdown",145,0);
+  assert.equal(monitor.style.clipPath,"");
+  move("pointermove",500,200);
+  const path=monitor.style.clipPath;
+  assert.match(path,/^polygon\(evenodd,/);
+  const points=Array.from(path.matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g),m=>[+m[1],+m[2]]);
+  assert.ok(points.length>12);
+  assert.ok(points.some(([x,y])=>x<50 && y<0));
+  assert.ok(points.some(([x,y])=>x>150 && y<0));
+  move("pointermove",900,200);
+  assert.equal(monitor.style.clipPath,"");
+  balloon.dispose();
 });

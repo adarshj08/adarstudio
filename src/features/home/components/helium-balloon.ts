@@ -96,6 +96,7 @@ export function heliumBalloon(button:HTMLButtonElement,surface:HTMLCanvasElement
   let previous = "";
   return {
     group,
+    bounds: motion,
     dispose(){ controller.abort(); },
     update(camera:THREE.PerspectiveCamera,active:boolean,dt:number,reduced:boolean,day:number,travel=active?0:1){
       // Let the camera pass the foreground object before culling it. Reverse

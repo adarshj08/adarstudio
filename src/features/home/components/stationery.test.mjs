@@ -2,14 +2,34 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import * as THREE from "three";
+import {screenHull} from "./desk-details.ts";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {cupCamera,frameCup,paperCamera,paperFov,penMotion,penNames,writingPen} from "./stationery.ts";
-import {gmailDraft} from "./contact-note.ts";
+import {gmailDraft,noteInk} from "./contact-note.ts";
 
 test("Gmail draft keeps the recipient fixed and encodes visitor text",()=>{
   const draft=new URL(gmailDraft("A & B","a+b@example.org","Hi!\n&to=someone@example.com"));
   assert.deepEqual(draft.searchParams.getAll("to"),["adarshkj08@gmail.com"]);
   assert.equal(draft.searchParams.get("body"),"Hi!\n&to=someone@example.com\n\nA & B\na+b@example.org");
+});
+
+test("Backspace strikes successive words and keeps them out of email after edits",()=>{
+  const ink=noteInk();
+  ink.edit("one two three",13);
+  ink.strike(13,13);
+  assert.equal(ink.clean(),"one two");
+  ink.strike(13,13);
+  assert.equal(ink.clean(),"one");
+  ink.edit("one two three four",18);
+  assert.equal(ink.clean(),"one four");
+  ink.edit("new one two three four",4);
+  assert.equal(ink.clean(),"new one four");
+  ink.strike(0,7);
+  assert.equal(ink.clean(),"four");
+  ink.strike(22,22);
+  assert.equal(ink.clean(),"");
+  ink.edit("",0);
+  assert.deepEqual(ink.ranges(),[]);
 });
 
 test("the wall-facing view keeps each pen draggable, catches rim drops and shows desk landings",async()=>{
@@ -88,7 +108,33 @@ test("the wall-facing view keeps each pen draggable, catches rim drops and shows
       assert.ok(pen.quaternion.equals(rotation));
     }
   }
+  for(const x of [.628,.630,.770,.772]){
+    for(const height of [1.61,1.94]){
+      const motion=pens[0];
+      motion.grab();
+      motion.drag(x,height);
+      motion.update(1,true);
+      motion.release();
+      motion.update(1,true);
+      assert.equal(motion.mesh.position.y>1.4,x>.629 && x<.771);
+      motion.reset();
+      motion.update(1,true);
+    }
+  }
+  // Release without waiting for a render between the last move and pointerup.
+  const held=pens[0];
+  for(const [from,to,caught] of [[.7,.52,false],[.52,.7,true]]){
+    held.grab();
+    held.drag(from,1.85);
+    held.update(1,true);
+    held.drag(to,1.85);
+    held.release();
+    held.update(1,true);
+    assert.equal(held.mesh.position.y>1.4,caught);
+  }
   const writer=writingPen(pens[1].mesh);
+  scene.updateMatrixWorld(true);
+  const project=screenHull(scene,[pens[1].mesh.name,"Writing nib"],pens[1].mesh);
   const camera=paperCamera(sheet);
   for(const aspect of [4/3,16/9,21/9]){
     camera.aspect=aspect;
@@ -103,6 +149,9 @@ test("the wall-facing view keeps each pen draggable, catches rim drops and shows
     const nib=pens[1].mesh.children.at(-1);
     const projected=nib.localToWorld(new THREE.Vector3(0,.0105,0)).project(camera);
     assert.ok(Math.abs(projected.x*aspect*400-40)<.01 && Math.abs(projected.y+.2)<.001);
+    const hull=project(camera,aspect*800,800);
+    assert.ok(hull.length>3);
+    assert.ok(hull.some(p=>Math.abs(p.x-aspect*400-40)<1 && Math.abs(p.y-480)<1));
     writer(null,camera,canvas,0,true);
     top.project(camera);
     assert.ok(Math.abs(top.x-Math.min(.76,1.12/aspect))<.002);

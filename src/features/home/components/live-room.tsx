@@ -1,12 +1,13 @@
 "use client";
+import { preload } from "react-dom";
 import { useEffect, useRef, type RefObject } from "react";
 import { roomOcclusion, roomDust } from "./room-occlusion";
-import { addFiberRelief } from "./surface-relief";
+import { addFiberRelief, addWallPlaster, installCloth, plasterTexture } from "./surface-relief";
 import { monitorFade, monitorPower } from "./monitor-power";
 import { cupCamera, cupDistance, frameCup, penNames, penMotion, writingPen, paperCamera, paperDistance, paperFov } from "./stationery";
 import { cameraFlight } from "./camera-flight";
 import { deskParallax, parallaxAxis } from "./room-parallax";
-import { housingOutline, roomPendant, raiseRoom, refineMouse } from "./desk-details";
+import { balloonOcclusion, screenHull, housingOutline, roomPendant, raiseRoom, refineMouse } from "./desk-details";
 import { heliumBalloon } from "./helium-balloon";
 import { convexMirror } from "./convex-mirror";
 import { MusicPlayer } from "./music-player";
@@ -22,6 +23,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import layout from "../../../../public/workspace/keyboard-note/layout.json";
 import on from "../../../../public/workspace/Light_On.json";
 import { lightingSettings as settings, applyBake } from "./workstation-lighting";
+
+const roomURL=process.env.ROOM_MODEL || "/workspace/Light_On.glb?baked=1";
+const balloonURL=process.env.BALLOON_MODEL || "/workspace/helium-balloon.glb";
+const playerURL=process.env.PLAYER_MODEL || "/workspace/music-player.glb";
 
 function restoreSurface(material: THREE.MeshStandardMaterial, anisotropy: number) {
   const name = material.name;
@@ -40,18 +45,7 @@ function restoreSurface(material: THREE.MeshStandardMaterial, anisotropy: number
   for (const map of [material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap]) {
     if (map) map.colorSpace = THREE.NoColorSpace;
   }
-  if (name.startsWith("Carpet")) {
-    material.color.setRGB(1.1, 1.12, .96);
-    if (material.map && material.normalMap) {
-      for (const map of [material.map, material.normalMap]) {
-        map.wrapS = map.wrapT = THREE.RepeatWrapping;
-        map.repeat.set(33, 33);
-        map.needsUpdate = true;
-      }
-    }
-    material.normalScale.setScalar(.32);
-    material.roughness = .96;
-  } else if (name.startsWith("Wall")) finish(0x396349, .92);
+  if (name.startsWith("Wall")) finish(0x396349, .92);
   else if (name.startsWith("Chair mat")) finish(0x43584f, .87);
   else if (name.startsWith("Crumpled paper")) {
     material.normalScale.setScalar(.06);
@@ -116,6 +110,7 @@ function disposeScene(scene: THREE.Object3D) {
 }
 
 type Props = {
+  clothURL:string;
   captureDesktop: RefObject<(() => void)|null>;
   computerOn: boolean;
   togglePower: () => void;
@@ -123,7 +118,7 @@ type Props = {
   focusPaper: () => void;
   focusCup: () => void;
   cupFocused: boolean;
-  caret: RefObject<{x:number;y:number}|null>;
+  caret: RefObject<{x:number;y:number;layer:HTMLElement}|null>;
   focusMusic: () => void;
   focusDrawer: () => void;
   focusMirror: () => void;
@@ -136,7 +131,8 @@ type Props = {
   pressedKeys: RefObject<ReadonlySet<string>>;
   dark: boolean;
 };
-export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteStart,focusPaper,focusCup,cupFocused,caret,focusMusic,focusMirror,focusDrawer,pressedKeys,motion,monitor,keyboard,chain,pullDistance,play: playRef,dark}:Props) {
+export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePower,noteStart,focusPaper,focusCup,cupFocused,caret,focusMusic,focusMirror,focusDrawer,pressedKeys,motion,monitor,keyboard,chain,pullDistance,play: playRef,dark}:Props) {
+  preload(roomURL,{as:"fetch",crossOrigin:"anonymous",fetchPriority:"high"});
   const penButtons=useRef<(HTMLButtonElement|null)[]>([]);
   const drag=useRef<{id:number;index:number;dx:number;dy:number}|null>(null);
   const lens=useRef<THREE.PerspectiveCamera|null>(null);
@@ -232,6 +228,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
     const bakeWeight = {value:0};
     const drawerOpen = {value:0};
     let baked = false;
+    let plaster:THREE.DataTexture|undefined;
     const diffuse = new THREE.TextureLoader().load("/workspace/room-diffuse.png", () => {
       baked = true;
     });
@@ -259,7 +256,10 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       lastFrame = "";
     };
     playRef.current=(to,done)=>{
-      if (to==="music") void deck.load();
+      if (to==="music") {
+        audio.preload="metadata";
+        void deck.load();
+      }
       drag.current=null;
       if(to!=="cup") pens.current.forEach(pen=>pen.reset());
       mirror?.stop();
@@ -301,7 +301,9 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
     world.add(pendant);
     let player: ReturnType<typeof playerModel> | undefined;
     poses.music = musicCamera();
-    const deck = new MusicTransport(new Audio());
+    const audio=new Audio();
+    audio.preload="none";
+    const deck = new MusicTransport(audio);
     music.current = deck;
     void deck.load();
     let note: ReturnType<typeof deskNote>;
@@ -316,13 +318,37 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
     const cord=new THREE.Box3().setFromObject(pendant);
     const pullTip = new THREE.Vector3();
     const pullTop = new THREE.Vector3();
+    let occludeHand: ReturnType<typeof balloonOcclusion> | undefined;
     let computerOutline: ReturnType<typeof housingOutline>;
     let penOutlines: ReturnType<typeof housingOutline>[];
+    let nib:THREE.Object3D;
+    let penHull:ReturnType<typeof screenHull>;
+    let inkLayer:HTMLElement|null=null;
     let writer: ReturnType<typeof writingPen>;
+    let setOutline: ReturnType<typeof housingOutline>;
     let cupOutline: ReturnType<typeof housingOutline>;
     let paperOutline: ReturnType<typeof housingOutline>;
     let keyboardOutline: ReturnType<typeof housingOutline>;
     let lastFrame = "";
+    const clothSource="/workspace/sage-cloth.png";
+    let floorMaterial:THREE.MeshStandardMaterial|undefined;
+    let cloth:THREE.Texture|undefined;
+    function attachCloth(){
+      if (!cloth || !floorMaterial) return;
+      installCloth(floorMaterial,cloth);
+      lastFrame="";
+    }
+    function loadCloth(url:string){
+      new THREE.TextureLoader().load(url,texture=>{
+        if(disposed){texture.dispose();return;}
+        texture.anisotropy=anisotropy;
+        cloth=texture;
+        attachCloth();
+      },undefined,()=>{
+        if(!disposed && url!==clothSource) loadCloth(clothSource);
+      });
+    }
+    loadCloth(clothURL);
     let lit = false;
     const fadePower = monitorFade();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -341,7 +367,9 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       if (initialWidth && surface.style.width) {
         Object.assign(surface.style,{width:"",height:"",margin:""});
       }
-      const aspect = surface.clientWidth / Math.max(1, surface.clientHeight);
+      // Read layout once, before any hotspot styles change.
+      const width=surface.clientWidth, height=Math.max(1,surface.clientHeight);
+      const aspect = width/height;
       if (destination==="cup" && ease===1) frameCup(target,aspect);
       flight.pose(camera,start,target,ease);
       camera.fov=THREE.MathUtils.lerp(start.fov,target.fov,ease);
@@ -349,7 +377,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       // On phones the player uses the full viewport and the room is
       // letterboxed. Match the canvas to the changing lens during the move.
       if (initialWidth) {
-        const scale = THREE.MathUtils.lerp(initialWidth/surface.clientWidth,1,ease);
+        const scale = THREE.MathUtils.lerp(initialWidth/width,1,ease);
         surface.style.transform = ease===1 ? "" : `scale(${scale},${scale*aspect/camera.aspect})`;
         if (ease===1) initialWidth = 0;
       }
@@ -389,7 +417,25 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       const angle = chair!.update(dt,reduced.matches);
       let penMoving=false;
       for(const pen of pens.current) if(pen.update(dt,reduced.matches)) penMoving=true;
-      if(writer(destination==="paper" && !finish ? caret.current : null,camera,surface,dt,reduced.matches)) penMoving=true;
+      const writing=destination==="paper" && !finish ? caret.current : null;
+      if(writer(writing,camera,surface,dt,reduced.matches)){
+        penMoving=true;
+        // The paper text is HTML above WebGL. Cut its ink away exactly
+        // under the moving barrel and nib, including during the return.
+        if(writing) inkLayer=writing.layer;
+        if(inkLayer){
+          if(destination==="paper" && nib.visible){
+            const box=inkLayer.getBoundingClientRect();
+            const rect=surface.getBoundingClientRect();
+            const hull=penHull(camera,rect.width,rect.height);
+            const points=hull.map(p=>(p.x+rect.left-box.left).toFixed(1)+"px "+(p.y+rect.top-box.top).toFixed(1)+"px");
+            inkLayer.style.clipPath="polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,"+points.join(",")+","+points[0]+")";
+          } else {
+            inkLayer.style.clipPath="";
+            inkLayer=null;
+          }
+        }
+      }
       const movingFurniture = penMoving || angle !== previousAngle || amount !== previousAmount;
       if (movingFurniture) renderer.shadowMap.needsUpdate = true;
       previousAngle = angle;
@@ -404,7 +450,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       const drag = pullDistance.current;
       if (drag !== null && !cord.isEmpty()) {
         const depth = -cord.getCenter(pullTip).setY(cord.min.y).applyMatrix4(camera.matrixWorldInverse).z;
-        extensionDistance = Math.min(.2, 2*drag*depth/(Math.max(1,surface.clientHeight)*camera.projectionMatrix.elements[5]));
+        extensionDistance = Math.min(.2, 2*drag*depth/(Math.max(1,height)*camera.projectionMatrix.elements[5]));
       } else {
         extensionDistance = approach(extensionDistance,0,19,dt);
       }
@@ -417,7 +463,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
         lastFrame = "";
       }
       const brightness = fadePower(lit,dt,reduced.matches);
-      const state = finish || penMoving ? "" : `${brightness}:${playerVersion}:${balloonPose}:${extensionDistance}:${movingFurniture}:${mirror!.frame()}:${noteVersion}:${!!noteStart.current}:${spin}:${angle}:${amount}:${surface.clientWidth}:${aspect}:${destination}:${lookX}:${lookY}:${day}:${exposure}:${baked}:${elapsed<550?elapsed:0}:${!!monitor.current}`;
+      const state = finish || penMoving ? "" : `${brightness}:${playerVersion}:${balloonPose}:${extensionDistance}:${movingFurniture}:${mirror!.frame()}:${noteVersion}:${!!noteStart.current}:${spin}:${angle}:${amount}:${width}:${aspect}:${destination}:${lookX}:${lookY}:${day}:${exposure}:${baked}:${elapsed<550?elapsed:0}:${!!monitor.current}:${!!penButtons.current[0]}`;
       const pressed = pressedKeys.current;
       if(state===lastFrame && !finish && !penMoving && previousKeys === pressed)return;
       if (previousKeys !== pressed) {
@@ -447,38 +493,43 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
         ? -.055*Math.sin(elapsed*.014)*Math.exp(-elapsed/210) : 0);
       pendant.position.y = restHeight + bounce;
       if (!finish && playerVisible && player && musicButton.current) {
-        player.outline(musicButton.current,camera,surface.clientWidth,surface.clientHeight);
+        player.outline(musicButton.current,camera,width,height);
       }
       if (!finish && destination==="music" && controls.current) {
-        player?.project(controls.current,camera,surface.clientWidth,surface.clientHeight);
+        player?.project(controls.current,camera,width,height);
       }
-      if (!finish && noteStart.current) note.project(noteStart.current,camera,surface.clientWidth,surface.clientHeight);
+      if (!finish && noteStart.current) note.project(noteStart.current,camera,width,height);
       if (!finish && powerButton.current && (destination==="desk" || destination==="drawer" || destination==="monitor")) {
-        powerKey.project(powerButton.current,camera,surface.clientWidth,surface.clientHeight);
+        powerKey.project(powerButton.current,camera,width,height);
       }
-      if (!finish && (destination==="desk" || destination==="cup") && cupButton.current && paperButton.current) {
-        penOutlines.forEach((outline,i)=>{
+      if (!finish && (destination==="desk" || destination==="drawer" || destination==="cup") && cupButton.current && paperButton.current) {
+        if(destination==="cup") penOutlines.forEach((outline,i)=>{
           const button=penButtons.current[i];
-          if(button) outline(button,camera,surface.clientWidth,surface.clientHeight);
+          if(button) outline(button,camera,width,height);
         });
-        cupOutline(cupButton.current,camera,surface.clientWidth,surface.clientHeight);
-        paperOutline(paperButton.current,camera,surface.clientWidth,surface.clientHeight);
+        const outline=destination==="cup"?cupOutline:setOutline;
+        outline(cupButton.current,camera,width,height);
+        paperOutline(paperButton.current,camera,width,height);
       }
       if (!finish && monitor.current) {
-        computerOutline(monitor.current,camera,surface.clientWidth,surface.clientHeight);
+        computerOutline(monitor.current,camera,width,height);
+        if (destination==="desk" && balloon) {
+          occludeHand?.(monitor.current,camera,width,height,balloon.bounds);
+        } else {
+          monitor.current.style.clipPath="";
+        }
       }
       if (!finish && keyboard.current) {
-        keyboardOutline(keyboard.current,camera,surface.clientWidth,surface.clientHeight);
+        keyboardOutline(keyboard.current,camera,width,height);
       }
       if (!finish && (destination==="desk" || destination==="drawer" || destination==="mirror") && mirrorButton.current) {
         const button = mirrorButton.current;
-        mirrorOutline(button,camera,surface.clientWidth,surface.clientHeight);
+        mirrorOutline(button,camera,width,height);
       }
       if(destination==="desk" && !finish) {
-        if(chairButton.current && !spin) chairOutline(chairButton.current,camera,surface.clientWidth,surface.clientHeight);
+        if(chairButton.current && !spin) chairOutline(chairButton.current,camera,width,height);
         if(chain.current && !cord.isEmpty()) {
           const button = chain.current;
-          const width = surface.clientWidth, height = surface.clientHeight;
           cord.getCenter(pullTip);
           pullTip.y = cord.min.y+bounce;
           pullTop.copy(pullTip).setY(cord.max.y+bounce).project(camera);
@@ -496,7 +547,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
         }
       }
       if (destination === "desk" || destination === "drawer")
-        drawer!.project(camera,surface.clientWidth,surface.clientHeight);
+        drawer!.project(camera,width,height);
       glassReflection.value = 1-.94*brightness*THREE.MathUtils.smoothstep(display,.42,.98);
       if (dust) dust.material.opacity = .17*day*(1-display);
       if (!night && (destination==="desk" || destination==="drawer" || destination==="mirror")) {
@@ -512,13 +563,14 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
         done();
       }
     };
-    loader.load("/workspace/helium-balloon.glb",({scene})=>{
+    loader.load(balloonURL,({scene})=>{
       if (disposed) { disposeScene(scene); return; }
       balloon = heliumBalloon(balloonButton.current!,surface,scene);
       world.add(balloon.group);
+      occludeHand = balloonOcclusion(balloon.group);
       lastFrame = "";
     });
-    loader.load("/workspace/Light_On.glb?baked=1",gltf=>{
+    loader.load(roomURL,gltf=>{
       if(disposed){
         disposeScene(gltf.scene);
         return;
@@ -589,8 +641,13 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       pens.current=penNames.map((name,i)=>penMotion(gltf.scene.getObjectByName(name) as THREE.Mesh,i));
       writer=writingPen(pens.current[1].mesh);
       gltf.scene.updateMatrixWorld(true);
+      nib=gltf.scene.getObjectByName("Writing nib")!;
+      const barrel=pens.current[1].mesh;
+      penHull=screenHull(gltf.scene,[barrel.name,nib.name],barrel);
       penOutlines=pens.current.map(({mesh})=>housingOutline(gltf.scene,[mesh.name],mesh));
-      cupOutline=housingOutline(gltf.scene,["Open pen holder","Cup curved handle"]);
+      const holder=["Open pen holder","Cup curved handle"];
+      cupOutline=housingOutline(gltf.scene,holder,undefined,"square");
+      setOutline=housingOutline(gltf.scene,[...holder,...penNames],undefined,"square");
       paperOutline = housingOutline(gltf.scene,[sheet.name]);
       computerOutline = housingOutline(gltf.scene,["ABS face","Macintosh deep rear ABS shell",
         "Macintosh lower front with grille","Macintosh bottom identification strip","Macintosh ribbed base"]);
@@ -631,7 +688,15 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
             }
           }
           applyBake(obj,diffuse,bakeWeight,drawerOpen);
-          if (enhanced && obj.material instanceof THREE.MeshStandardMaterial &&
+          if ((obj.name==="Green partition wall" || obj.name==="Corner return") &&
+              obj.material instanceof THREE.MeshStandardMaterial) {
+            plaster ??= plasterTexture();
+            addWallPlaster(obj.material,plaster,obj.name==="Corner return");
+          }
+          if (obj.name==="Continuous carpet" && obj.material instanceof THREE.MeshStandardMaterial) {
+            floorMaterial=obj.material;
+            attachCloth();
+          } else if (enhanced && obj.material instanceof THREE.MeshStandardMaterial &&
               !reliefMaterials.has(obj.material)) {
             addFiberRelief(obj.material);
             reliefMaterials.add(obj.material);
@@ -657,7 +722,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       poses.mirror.fov = 38;
       mirrorOutline = housingOutline(gltf.scene,["Mirror housing","Mirror visor","Mirror visor lip"]);
       note = deskNote(keyboardRoot);
-      loader.load("/workspace/music-player.glb",({scene:model})=>{
+      loader.load(playerURL,({scene:model})=>{
         if (disposed) { disposeScene(model); return; }
         player = playerModel(model);
         gltf.scene.getObjectByName("Monitor small peripheral")!.visible = false;
@@ -668,7 +733,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       refineMouse(gltf.scene);
 
       chair = swivelChair(gltf.scene,chairButton.current!);
-      const silhouette = chair.pivot.children.filter(part =>
+      const silhouette = chair.pivot.children.filter(part => part.visible &&
         /^(High padded back|Armrest|Bent steel arm|Seat cushion|Steel seat frame|Underside seat mechanism)/.test(part.name));
       chairOutline = housingOutline(chair.pivot,silhouette.map(part=>part.name),chair.pivot,"square");
       drawer = fileDrawer(gltf.scene,drawerButton.current!,() => focus.current());
@@ -762,6 +827,8 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       if (!glass) phosphor.dispose();
       disposeScene(world);
       diffuse.dispose();
+      plaster?.dispose();
+      if(!floorMaterial) cloth?.dispose();
       key.dispose();
       reflections.dispose();
       occlusion?.dispose();
@@ -769,7 +836,7 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       dust?.material.dispose();
       renderer.dispose();
     };
-  },[motion,monitor,keyboard,chain,pullDistance,playRef,pressedKeys,noteStart,captureRef,caret]);
+  },[motion,monitor,keyboard,chain,pullDistance,playRef,pressedKeys,noteStart,captureRef,caret,clothURL]);
   function pointer(event:React.PointerEvent) {
     const rect=canvas.current!.getBoundingClientRect();
     const ray=new THREE.Raycaster();
@@ -777,9 +844,18 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
       1-2*(event.clientY-rect.top)/rect.height),lens.current!);
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),.22),new THREE.Vector3())!;
   }
+  function movePen(event:React.PointerEvent) {
+    const held=drag.current;
+    if(held?.id!==event.pointerId) return;
+    const p=pointer(event);
+    const radius=.40*lens.current!.aspect-.13;
+    const center=lens.current!.position.x;
+    pens.current[held.index].drag(THREE.MathUtils.clamp(p.x+held.dx,center-radius,center+radius),p.y+held.dy);
+  }
   function endDrag(event:React.PointerEvent,cancel=false) {
     const held=drag.current;
     if(!held || held.id!==event.pointerId) return;
+    if(!cancel) movePen(event);
     drag.current=null;
     pens.current[held.index].release(cancel);
   }
@@ -787,31 +863,24 @@ export function LiveRoom({captureDesktop:captureRef,computerOn,togglePower,noteS
     <canvas ref={canvas} className="live-room" aria-hidden="true"/>
     <button className="bezel-power" ref={powerButton} aria-label="Monitor power"
       aria-pressed={computerOn} onClick={togglePower}/>
-    {penNames.map((name,i)=><button key={name} className="stationery-hotspot pen-grip monitor-hotspot"
-      ref={el=>{penButtons.current[i]=el;}} aria-label={cupFocused?"Move pen "+(i+1):"Look at pen "+(i+1)}
-      onClick={event=>{if(!cupFocused) focusCup(); else if(!event.detail) pens.current[i].toggle();}}
+    {cupFocused && penNames.map((name,i)=><button key={name} className="stationery-hotspot pen-grip monitor-hotspot"
+      ref={el=>{penButtons.current[i]=el;}} aria-label={"Move pen "+(i+1)}
+      onClick={event=>{if(!event.detail) pens.current[i].toggle();}}
       onPointerDown={event=>{
-        if(!cupFocused || drag.current || event.button!==0) return;
+        if(drag.current || event.button!==0) return;
         const pen=pens.current[i],p=pointer(event);
         drag.current={id:event.pointerId,index:i,dx:pen.mesh.position.x-p.x,dy:pen.mesh.position.y-p.y};
         event.currentTarget.setPointerCapture(event.pointerId);
         pen.grab();
       }}
-      onPointerMove={event=>{
-        const held=drag.current;
-        if(held?.id!==event.pointerId) return;
-        const p=pointer(event);
-        const radius=.40*lens.current!.aspect-.13;
-        const center=lens.current!.position.x;
-        pens.current[i].drag(THREE.MathUtils.clamp(p.x+held.dx,center-radius,center+radius),p.y+held.dy);
-      }}
+      onPointerMove={movePen}
       onPointerUp={event=>endDrag(event)} onPointerCancel={event=>endDrag(event,true)}
       onLostPointerCapture={event=>endDrag(event,true)}>
-      <svg aria-hidden="true"><polygon /></svg><span>{cupFocused?"drag pen":"pen"}</span>
+      <svg aria-hidden="true"><polygon /></svg>
     </button>)}
-    <button className="stationery-hotspot monitor-hotspot" ref={cupButton} aria-label={cupFocused?"Return all pens":"Look at the pen cup"}
+    <button className="stationery-hotspot cup-grip monitor-hotspot" ref={cupButton} aria-label={cupFocused?"Return all pens":"Look at the pen cup"}
       onClick={()=>cupFocused?pens.current.forEach(pen=>pen.reset()):focusCup()}>
-      <svg aria-hidden="true"><polygon /></svg><span>{cupFocused?"return pens":"pen cup"}</span>
+      <svg aria-hidden="true"><polygon /></svg>
     </button>
     <button className="stationery-hotspot monitor-hotspot" ref={paperButton} aria-label="Write to Adarsh" onClick={focusPaper}>
       <svg aria-hidden="true"><polygon /></svg><span>write to me</span>

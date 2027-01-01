@@ -390,3 +390,24 @@ test("the cup has its own camera and Back returns to the desk",async()=>{
     assert.equal(h.view(),"desk");
   } finally { h.dispose(); }
 });
+
+test("drawer opens the pen set and note, then Back restores the drawer",async()=>{
+  const h=createWorkspaceHarness();
+  try {
+    const room=()=>h.find(n=>n.type.name==="LiveRoom").props;
+    room().focusDrawer();
+    await h.flush();
+    await h.end("drawer");
+    for(const target of ["cup","paper"]){
+      if(target==="cup") room().focusCup();
+      else room().focusPaper();
+      await h.flush();
+      await h.end(target);
+      assert.equal(h.view(),target);
+      assert.equal(room().cupFocused,target==="cup");
+      h.click("Back");
+      await h.end("drawer");
+      assert.equal(h.view(),"drawer");
+    }
+  } finally { h.dispose(); }
+});

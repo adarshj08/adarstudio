@@ -144,3 +144,46 @@ test("mat contact shadows match all five shifted wheels and leave the cabinet ma
     assert.deepEqual(shader.uniforms.wheelCenters.value[i].toArray(),[p.x,p.z]);
   });
 });
+
+test("the room chair has supported grips and grounded casters independent of seat rotation", async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const {GLTFLoader}=await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const bytes=await readFile(new URL("../../../../public/workspace/Light_On.glb",import.meta.url));
+  const loader=new GLTFLoader();
+  loader.register(()=>({name:"geometryOnly",loadTexture:async()=>new THREE.Texture()}));
+  const {scene}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
+  scene.traverse(part=>{if(part.userData.name) part.name=part.userData.name;});
+  scene.updateMatrixWorld(true);
+  const {pivot}=swivelChair(scene,{});
+  const bounds=part=>new THREE.Box3().setFromObject(part,true);
+  const bases=scene.children.filter(o=>o.name.startsWith("Chair base "));
+  assert.equal(bases.length,4);
+  const tires=bases.find(o=>o.material.roughness===.74);
+  const ground=bounds(scene.getObjectByName("Chair floor protector")).max.y;
+  assert.ok(Math.abs(bounds(tires).min.y-ground)<1e-6);
+  const wheels=scene.children.filter(o=>o.name.startsWith("Twin caster wheel"));
+  assert.equal(wheels.length,5);
+  for(const wheel of wheels){
+    assert.equal(wheel.visible,false);
+    const p=wheel.position.clone();
+    p.y=.3;
+    const axis=new THREE.Vector3().subVectors(wheel.position,pivot.position).setY(0).normalize();
+    const tangent=new THREE.Vector3(-axis.z,0,axis.x);
+    for(const side of [-1,1]){
+      const ray=new THREE.Raycaster(p.clone().addScaledVector(tangent,.032*side),new THREE.Vector3(0,-1,0));
+      assert.ok(ray.intersectObject(tires).length);
+    }
+  }
+  const before=bounds(tires);
+  for(const angle of [0,Math.PI/2,Math.PI]){
+    pivot.rotation.y=angle;
+    pivot.updateMatrixWorld(true);
+    for(const side of [-1,1]){
+      const part=name=>bounds(pivot.getObjectByName("Armrest "+name+" "+side));
+      assert.ok(part("pad").intersectsBox(part("loop")));
+      assert.ok(part("mount").intersectsBox(part("loop")));
+      assert.ok(part("mount").intersectsBox(bounds(pivot.getObjectByName("Steel seat frame"))));
+    }
+    assert.ok(before.equals(bounds(tires)));
+  }
+});

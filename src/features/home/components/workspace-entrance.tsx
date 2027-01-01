@@ -86,15 +86,16 @@ function DesktopClock() {
   </time>;
 }
 
-export function WorkspaceEntrance({directMail=false}:{directMail?:boolean}={}) {
+export function WorkspaceEntrance({directMail=false,clothURL="/workspace/sage-cloth.png"}:{directMail?:boolean;clothURL?:string}={}) {
   const [musicOrigin,setMusicOrigin] = useState<View>("desk");
+  const [stationeryOrigin,setStationeryOrigin]=useState<"desk"|"drawer">("desk");
   const [mirrorOrigin,setMirrorOrigin] = useState<"desk"|"drawer">("desk");
   const [view, setView] = useState<View>("desk");
   const [result, setResult] = useState<TypingResult | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [wallpaper, setWallpaper] = useState("mountain-cycle");
   const [reply,setReply]=useState(false);
-  const caret=useRef<{x:number;y:number}|null>(null);
+  const caret=useRef<{x:number;y:number;layer:HTMLElement}|null>(null);
   const roomMotion = useRef({ x: 0, y: 0 });
   const scene = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -304,7 +305,8 @@ export function WorkspaceEntrance({directMail=false}:{directMail?:boolean}={}) {
       move(entryPath.current==="keyboard" ? "shutdown-to-keyboard" : "return-moving","desk");
       return;
     }
-    if ((view==="music" && musicOrigin==="drawer") || (view === "mirror" && mirrorOrigin === "drawer")) move("return-moving","drawer");
+    if(view==="cup" || view==="paper") move("return-moving",stationeryOrigin);
+    else if ((view==="music" && musicOrigin==="drawer") || (view === "mirror" && mirrorOrigin === "drawer")) move("return-moving","drawer");
     else if (view !== "desk") move("return-moving", "desk");
   }
   const [dark, setDark] = useState(false);
@@ -336,10 +338,16 @@ export function WorkspaceEntrance({directMail=false}:{directMail?:boolean}={}) {
         }
       }} onPointerLeave={resetParallax} onPointerCancel={resetParallax}>
         <div ref={scene} className={dark ? "scene-depth lights-out" : "scene-depth"}>
-        <LiveRoom caret={caret} cupFocused={view==="cup"} focusCup={()=>{
-          if (view==="desk" && !activeMotion.current) move("cup-moving","cup");
+        <LiveRoom clothURL={clothURL} caret={caret} cupFocused={view==="cup"} focusCup={()=>{
+          if ((view==="desk" || view==="drawer") && !activeMotion.current) {
+            setStationeryOrigin(view);
+            move("cup-moving","cup");
+          }
         }} focusPaper={()=>{
-          if ((view==="desk" || view==="cup") && !activeMotion.current) move("paper-moving","paper");
+          if ((view==="desk" || view==="drawer" || view==="cup") && !activeMotion.current) {
+            if(view!=="cup") setStationeryOrigin(view);
+            move("paper-moving","paper");
+          }
         }} captureDesktop={captureDesktop} computerOn={computerOn} togglePower={togglePower} focusMusic={focusMusic} focusMirror={() => {
           if ((view==="desk" || view==="drawer") && !dark && !activeMotion.current) {
             setMirrorOrigin(view);

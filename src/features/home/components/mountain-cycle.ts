@@ -48,6 +48,8 @@ export function renderMountainCycle(frames: Uint8ClampedArray[], masks: Uint8Arr
   const first = frames[current];
   const second = frames[next];
   const night = (current === 3 ? 1 - mix : 0) + (next === 3 ? mix : 0);
+  // During the seven-second holds only the water and night sky move.
+  if (mix===0) output.set(first);
   for (let y = 0; y < height; y++) {
     const rippleShift = Math.round(Math.sin(y * .31 - seconds * .9) * 1.6);
     const waterfallShift = Math.round(Math.sin(y * .27 - seconds * 2.1) * 2);
@@ -56,9 +58,14 @@ export function renderMountainCycle(frames: Uint8ClampedArray[], masks: Uint8Arr
       const pixel = y * width + x;
       const offset = pixel * 4;
       const mask = masks[pixel];
+      const moving=animate && mask && (mask<3 || night>0);
+      if (!moving && mix===0) {
+        output[offset+3]=255;
+        continue;
+      }
       let source = pixel;
       let light = 0;
-      if (animate && mask) {
+      if (moving) {
         let sx = x, sy = y;
         if (mask === 1) {
           sx += rippleShift;

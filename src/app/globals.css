@@ -655,7 +655,7 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 }
 
 .stationery-hotspot { display: none; z-index: 5; }
-:is(.desk,.cup) .stationery-hotspot[style] { display: block; }
+:is(.desk,.drawer,.cup) .stationery-hotspot[style] { display: block; }
 .stationery-hotspot span { white-space: nowrap; }
 .cup .room-frame, .cup-moving .room-frame { width: min(100vw,197svh); height: min(100svh,104vw); }
 .paper .room-frame, .paper-moving .room-frame { width: 100vw; height: 100svh; }
@@ -728,7 +728,13 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 .cup .pen-grip { z-index: 7; touch-action:none; cursor: grab; }
 .cup .pen-grip polygon { pointer-events:all; stroke-width:6px; stroke:transparent; }
 .cup .pen-grip:active { cursor:grabbing; opacity:0; }
-.cup .pen-grip:focus-visible polygon { stroke:#b6ffab; stroke-width:2px; }
+/* Keep the mesh hit areas, but frame the stationery with straight edges. */
+:is(.cup-grip,.pen-grip) polygon { stroke:transparent; fill:transparent; filter:none; }
+:is(.cup-grip,.pen-grip)::before {
+  content:""; position:absolute; inset:0; border:1.6px solid currentColor;
+  box-shadow:0 0 3px #124322; pointer-events:none;
+}
+.pen-grip::before { inset:-2px; }
 .cup .room-actions { top:12%; bottom:auto; }
 .paper-letter {
   height:100%; display:flex; flex-direction:column; justify-content:center;
@@ -749,10 +755,40 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
   position:absolute; left:0; top:0; height:100%; overflow:hidden; visibility:hidden; white-space:pre-wrap;
   overflow-wrap:break-word; letter-spacing:normal; pointer-events:none;
 }
-.mobile-pen { display:none; }
+.ink-strokes { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.ink-strokes i {
+  position:absolute; height:max(1.6px,.095em); border-radius:50%;
+  background:#102e57; transform:rotate(-1.5deg) scaleX(1.04);
+}
+.mobile-pen { display:none; z-index:3; }
+.paper-letter[hidden], .paper-reply[hidden] { display:none; }
+.contact-paper .paper-letter button { color:#03213e; }
+.contact-paper[data-turn] { --slide:22%; isolation:isolate; }
+.contact-paper[data-turn=back] { --slide:-22%; }
+.contact-paper[data-turn] > * {
+  background:linear-gradient(105deg,#bdcfce,#d0deda);
+  box-shadow:0 4px 17px #10283440; pointer-events:none;
+  animation:sheet-front .68s cubic-bezier(.4,0,.2,1) both;
+}
+.contact-paper[data-turn] > [hidden] {
+  display:block !important; position:absolute; inset:0; animation-name:sheet-back;
+}
+.contact-paper[data-turn] > .paper-letter[hidden] { display:flex !important; }
+@keyframes sheet-front {
+  0% { transform:translate(-2%,-3%) rotate(-2deg) scale(.96); z-index:0; }
+  46% { transform:translate(calc(-1 * var(--slide)),3%) rotate(-4deg) scale(.98); z-index:0; }
+  52% { z-index:2; }
+  100% { transform:none; z-index:2; }
+}
+@keyframes sheet-back {
+  0% { transform:none; z-index:2; }
+  46% { transform:translate(var(--slide),-12%) rotate(6deg) scale(1.03); z-index:2; }
+  52% { z-index:0; }
+  100% { transform:translate(1%,-2%) rotate(1deg) scale(.97); z-index:0; }
+}
 @media (prefers-reduced-motion:no-preference) {
-  .paper-reply:not([hidden]), .paper-letter { animation:page-turn .36s ease-out; transform-origin:left; }
-  @keyframes page-turn { from { transform:perspective(950px) rotateY(55deg); opacity:0; } }
+  .contact-paper .paper-letter button:not(:hover,:focus-visible) { animation:ink-blink 1.55s ease-in-out infinite; }
+  @keyframes ink-blink { 50% { opacity:.48; text-shadow:0 0 3px #03213e44; } }
 }
 @media (max-width:800px), (max-height:540px) {
   .paper-letter { font-size:clamp(20px,5.6cqw,28px); padding:8cqw; gap:4cqw; }

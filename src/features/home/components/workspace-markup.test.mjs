@@ -47,7 +47,8 @@ function assertNoNativeImageDragTargets(html) {
 test("desk has object hotspots and no native image or poster drag targets", () => {
   const html = renderToStaticMarkup(React.createElement(WorkspaceEntrance));
   assertNoNativeImageDragTargets(html);
-  assert.equal((html.match(/<button\b/g) ?? []).length, 24);
+  assert.equal((html.match(/<button\b/g) ?? []).length, 20);
+  assert.doesNotMatch(html,/pen-grip|<span>pen cup<|<span>drag pen</);
   assert.match(html,/aria-label="Write to Adarsh"/);
   assert.match(html,/aria-label="Look at the pen cup"/);
   assert.match(html,/aria-label="Monitor power" aria-pressed="false"/);

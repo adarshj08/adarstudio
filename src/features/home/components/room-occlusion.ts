@@ -27,13 +27,16 @@ const horizons = reconstruct + `
   float arc(float h,float n) {
     return .25 * (cos(n)-cos(2.*h-n)+2.*h*sin(n));
   }
-  vec3 derivativeAt(vec3 p,vec2 delta) {
-    vec3 a = p-viewPoint(st-delta), b = viewPoint(st+delta)-p;
+  vec3 derivativeAt(vec2 uv,vec3 p,vec2 delta) {
+    vec3 a = p-viewPoint(uv-delta), b = viewPoint(uv+delta)-p;
     return abs(a.z)<abs(b.z) ? a : b;
   }
   void main() {
-    vec3 p = viewPoint(st);
-    vec3 normalRaw = cross(derivativeAt(p,vec2(pixel.x,0.)),derivativeAt(p,vec2(0.,pixel.y)));
+    // Reconstruct the ray through the exact depth texel we sampled. Mixing
+    // fractional rays with nearest depths produces columns on flat surfaces.
+    vec2 uv = (floor(st/pixel)+.5)*pixel;
+    vec3 p = viewPoint(uv);
+    vec3 normalRaw = cross(derivativeAt(uv,p,vec2(pixel.x,0.)),derivativeAt(uv,p,vec2(0.,pixel.y)));
     vec3 N = normalRaw / max(length(normalRaw),1e-12);
     vec3 V = normalize(-p);
     float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -51,9 +54,9 @@ const horizons = reconstruct + `
         float t = (float(j)-.55*jitter)/5.;
         vec2 delta = dir*pixel + reach*t*t;
         for(int side=0;side<2;side++) {
-          vec2 q = st + (side==0 ? delta : -delta);
+          vec2 q = uv + (side==0 ? delta : -delta);
           if(any(lessThan(q,vec2(0.))) || any(greaterThan(q,vec2(1.)))) continue;
-          vec3 d = viewPoint(q)-p;
+          vec3 d = viewPoint((floor(q/pixel)+.5)*pixel)-p;
           float dist = max(.00001,length(d));
           float cosine = dot(d,V)/dist - .035;
           limits[side] += max(0.,cosine-limits[side]) * (1.-smoothstep(.04,radius,dist));
@@ -79,7 +82,7 @@ const composite = reconstruct + `
     float sum = .001, weights = .001;
     for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
       vec2 cell = floor(pos+.5)+vec2(float(x),float(y));
-      vec2 sampleAO = texture2D(aoTex,(cell+.5)/aoSize).rg;
+      vec2 sampleAO = texelFetch(aoTex,ivec2(clamp(cell,vec2(0.),aoSize-1.)),0).rg;
       vec2 delta = cell-pos;
       float w = exp(-.8*dot(delta,delta)-abs(depth-sampleAO.y)/(.009+.006*depth));
       weights += w;
@@ -125,10 +128,12 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   const travel = new THREE.WebGLRenderTarget(1440,810,{
     type:THREE.HalfFloatType, depthTexture:new THREE.DepthTexture(1440,810),
   });
-  const ao = new THREE.WebGLRenderTarget(800,450,{
+  const makeAO = (width:number,height:number)=>new THREE.WebGLRenderTarget(width,height,{
     type:THREE.HalfFloatType, format:THREE.RGFormat, depthBuffer:false,
     minFilter:THREE.NearestFilter, magFilter:THREE.NearestFilter,
   });
+  // Each travel sample sits at the center of a 3x3 block of depth pixels.
+  const ao=makeAO(800,450), travelAO=makeAO(travel.width/3,travel.height/3);
   const focal = new THREE.Vector2();
   const uniforms = {
     cameraWorld:{value:camera.matrixWorld}, swivel:{value:new THREE.Vector3()}, spin:{value:0},
@@ -145,6 +150,9 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   return {
     render(world:THREE.Scene,pivot:THREE.Vector3,spin:number,moving=false) {
       const target = moving ? travel : scene;
+      const visibility=moving ? travelAO : ao;
+      uniforms.aoTex.value=visibility.texture;
+      uniforms.aoSize.value.set(visibility.width,visibility.height);
       uniforms.depthTex.value = target.depthTexture!;
       uniforms.imageTex.value = target.texture;
       uniforms.pixel.value.set(1/target.width,1/target.height);
@@ -154,7 +162,7 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
       focal.set(matrix[0]*.5,matrix[5]*.5);
       renderer.setRenderTarget(target);
       renderer.render(world,camera);
-      renderer.setRenderTarget(ao);
+      renderer.setRenderTarget(visibility);
       quad.material = evaluate;
       quad.render(renderer);
       renderer.setRenderTarget(null);
@@ -168,6 +176,7 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
       travel.dispose();
       scene.dispose();
       ao.dispose();
+      travelAO.dispose();
     },
   };
 }

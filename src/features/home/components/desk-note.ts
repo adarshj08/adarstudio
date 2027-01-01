@@ -34,6 +34,24 @@ export function deskNote(root: THREE.Object3D) {
   const font = '76px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive';
   ctx.font = font;
   const startWidth = ctx.measureText("Start").width;
+  let nextSong = "";
+  function firstBullet() {
+    if (!nextSong) return jokes[index];
+    const lines = ["Next song"];
+    let remaining = nextSong;
+    while (remaining && lines.length<4) {
+      let end = remaining.length;
+      while (end>1 && ctx.measureText(remaining.slice(0,end)).width>830) end--;
+      if (end<remaining.length) {
+        const space = remaining.lastIndexOf(" ",end);
+        if (space>0) end = space;
+      }
+      lines.push(remaining.slice(0,end));
+      remaining = remaining.slice(end).trimStart();
+    }
+    if (remaining) lines[3] += "…";
+    return lines;
+  }
   function draw() {
     ctx.putImageData(blank,0,0);
     ctx.fillStyle = "#281e19";
@@ -42,7 +60,7 @@ export function deskNote(root: THREE.Object3D) {
       ctx.arc(75,y,16,0,Math.PI*2);
       ctx.fill();
     }
-    jokes[index].forEach((line,i)=>ctx.fillText(line,126,210+i*104,835));
+    firstBullet().forEach((line,i)=>ctx.fillText(line,126,210+i*104,835));
     ctx.fillText("typing test",154+startWidth,710,775-startWidth);
     ctx.fillText("or press any key",126,824,825);
     ctx.strokeStyle = ctx.fillStyle = active ? "#00812e" : "#281e19";
@@ -59,10 +77,11 @@ export function deskNote(root: THREE.Object3D) {
   const corners = [116,146+startWidth].flatMap(x=>[624,750].map(y=>
     new THREE.Vector3((x/1024-.5)*.18,.002,(y/1024-.5)*.195).applyMatrix4(paper.matrixWorld)));
   return {
-    update(button:HTMLButtonElement|null,arrived:boolean) {
+    update(button:HTMLButtonElement|null,arrived:boolean,next="") {
       const hovered = !!button?.matches(":hover, :focus-visible");
       if (arrived) index = (index+1)%jokes.length;
-      if (arrived || hovered !== active) {
+      if (arrived || hovered !== active || nextSong!==next) {
+        nextSong = next;
         active = hovered;
         draw();
       }
@@ -78,7 +97,7 @@ export function deskNote(root: THREE.Object3D) {
       const size = bounds.getSize(new THREE.Vector2());
       Object.assign(button.style,{left:center.x+"px",top:center.y+"px",
         width:Math.max(26,size.x)+"px",height:Math.max(22,size.y)+"px"});
-      button.setAttribute("aria-description",jokes[index].join(" "));
+      button.setAttribute("aria-description",nextSong ? "Next song "+nextSong : jokes[index].join(" "));
     },
   };
 }

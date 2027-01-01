@@ -4,19 +4,35 @@ import { useEffect, useRef } from "react";
 
 // Palette cycling follows moving rain trails; the supplied landscape stays intact.
 export function RainWallpaper() {
+  const landscape = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    // Keep the landscape separate from the animated, transparent rain.
+    // The CRT can sample this first canvas without repainting it every tick.
+    const base = landscape.current?.getContext("2d");
+    if (!base || base.canvas.hasAttribute("data-painted")) return;
+    const image = new Image();
+    image.onload = () => {
+      base.drawImage(image,0,0,640,480);
+      base.canvas.dataset.painted = "";
+    };
+    image.onerror = () => { base.canvas.dataset.painted = ""; };
+    image.src = "/workspace/psychedelic-rain.png";
+    return () => { image.onload = image.onerror = null; };
+  }, []);
   useEffect(() => {
     const surface = canvas.current;
     const context = surface?.getContext("2d");
     if (!surface || !context) return;
     surface.width = 640;
     surface.height = 480;
+    const desktop = context.canvas.closest("section");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let previous = 0;
     const palette = ["#64f5ed", "#91a4ff", "#d992ff", "#ff8ace", "#a9f6c1", "#81cfff"];
     const draw = (time: number) => {
-      if (time - previous > 70 && !document.hidden) {
+      if (time - previous > 70 && !document.hidden && !desktop?.inert) {
         previous = time;
         context.clearRect(0, 0, 640, 480);
         const seconds = time / 1000;
@@ -53,5 +69,8 @@ export function RainWallpaper() {
     reduced.addEventListener("change", restart);
     return () => { cancelAnimationFrame(frame); reduced.removeEventListener("change", restart); };
   }, []);
-  return <div className="rain-wallpaper" aria-hidden="true"><canvas ref={canvas} /></div>;
+  return <div className="rain-wallpaper" aria-hidden="true">
+    <canvas ref={landscape} className="rain-landscape" width={640} height={480} />
+    <canvas ref={canvas} />
+  </div>;
 }

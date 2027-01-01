@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFile} from "node:fs/promises";
+import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
 import { deskParallax } from "./room-parallax.ts";
 import { roomOcclusion, roomDust } from "./room-occlusion.ts";
@@ -98,24 +100,234 @@ test("desk parallax shifts the chair more than the keyboard and back wall on bot
   }
 });
 
-test("chain continues past the desk frustum even at the lowest point of a pull", async()=>{
-  const {extendPullChain} = await import("./desk-details.ts");
-  const cord = new THREE.Box3(new THREE.Vector3(.615,2.432,.225),new THREE.Vector3(.665,3.2946,.275));
-  const links = extendPullChain(cord,new THREE.MeshStandardMaterial());
-  const first = new THREE.Matrix4();
-  links.getMatrixAt(0,first);
-  assert.ok(Math.abs(first.elements[13] - 3.30)<.00001);
-  links.computeBoundingBox();
+test("plastic pendant stays right of the mirror and its cord reaches past the viewport", async()=>{
+  const {roomPendant} = await import("./desk-details.ts");
+  const pendant = roomPendant();
+  const cord = new THREE.Box3().setFromObject(pendant);
+  const [rope,grip] = pendant.children;
+  assert.equal(rope.material,grip.material);
+  assert.equal(rope.material.metalness,0);
   for (const aspect of [.4,.56,.75,1,16/9,21/9]) {
     for (const x of [-1,1]) for (const y of [-1,1]) {
       const camera = deskCamera(aspect);
       deskParallax(camera,x,y);
       camera.updateMatrixWorld();
-      const tip = new THREE.Vector3(.64,links.boundingBox.max.y-.255,.25).project(camera);
+      const tip = cord.getCenter(new THREE.Vector3()).setY(cord.max.y-.255).project(camera);
       assert.ok(tip.y>1,"end should be above the viewport");
+      const pull = cord.getCenter(new THREE.Vector3()).setY(cord.min.y).project(camera);
+      const rim = new THREE.Vector3(1.46+.228,2.17,-1.388).project(camera);
+      assert.ok(pull.x-rim.x > .05 && pull.x-rim.x < .12,"pull should sit just right of the mirror");
     }
   }
-  links.geometry.dispose();
-  links.material.dispose();
-  links.dispose();
+  rope.geometry.dispose();
+  grip.geometry.dispose();
+  grip.material.dispose();
+});
+
+test("balloon can reach the floor, then rises and keeps its horizontal placement", async()=>{
+  const {balloonMotion} = await import("./helium-balloon.ts");
+  for (const aspect of [.45,1,16/9,21/9]) {
+    const motion = balloonMotion();
+    motion.update(aspect,0,true);
+    const ceiling = motion.y;
+    assert.equal(ceiling,0,"the top edge bisects the resting balloon");
+    assert.ok(motion.radius<.06 && motion.height<.125);
+    assert.ok(motion.x < .2);
+    motion.grab();
+    motion.move(2,2);
+    const right = motion.x;
+    assert.ok(right>.85 && right+motion.radius<1);
+    assert.ok(motion.y+motion.height>.94 && motion.y+motion.height<1);
+    motion.release();
+    const floor = motion.y;
+    motion.update(aspect,1/60,false);
+    assert.ok(motion.y<floor && motion.y>ceiling);
+    for(let i=0;i<240;i++) motion.update(aspect,1/60,false);
+    assert.equal(motion.y,ceiling);
+    assert.equal(motion.x,right);
+    motion.grab();
+    motion.move(-1,.7);
+    motion.release();
+    motion.update(aspect,1/60,true);
+    assert.ok(motion.x>motion.radius && motion.x<.2);
+    assert.equal(motion.y,ceiling);
+  }
+});
+
+async function loadBalloon() {
+  const bytes = await readFile(new URL("../../../../public/workspace/helium-balloon.glb",import.meta.url));
+  const loader = new GLTFLoader();
+  // Node has no browser image decoder. Parse the real meshes and materials
+  // while substituting empty textures for the two embedded image maps.
+  loader.register(()=>({name:"testTexture",loadTexture:async()=>new THREE.Texture()}));
+  const {scene} = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
+  return scene;
+}
+
+test("dragging changes only the balloon's projected x and y at fixed camera depth", async()=>{
+  const {heliumBalloon} = await import("./helium-balloon.ts");
+  const button = Object.assign(new EventTarget(),{style:{},setPointerCapture(){}});
+  const model = await loadBalloon();
+  const balloon = heliumBalloon(button,{getBoundingClientRect:()=>({width:1000,height:600})},model);
+  assert.equal(balloon.group,model);
+  assert.ok(model.getObjectByName("Balloon_Body").material.clearcoat>0);
+  assert.ok(model.getObjectByName("Balloon_Knot"));
+  assert.equal(model.getObjectByName("Balloon_Ribbon").parent.name,"Ribbon_Anchor");
+  const camera = deskCamera(5/3);
+  deskParallax(camera,1,-1);
+  camera.updateMatrixWorld();
+  const update = ()=>balloon.update(camera,true,1/60,false,1);
+  update();
+  const start = balloon.group.position.clone().project(camera);
+  const before = balloon.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
+  for (const [name,clientX,clientY] of [["pointerdown",145,138],["pointermove",645,438]]) {
+    button.dispatchEvent(Object.assign(new Event(name),{button:0,pointerId:1,clientX,clientY}));
+  }
+  update();
+  const after = balloon.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
+  assert.ok(after.x>before.x && after.y<before.y);
+  assert.ok(Math.abs(after.z-before.z)<1e-10);
+  const projected = balloon.group.position.clone().project(camera);
+  assert.ok(Math.abs(projected.x-start.x-1)<1e-8 && Math.abs(projected.y-start.y+1)<1e-8);
+  balloon.dispose();
+});
+
+test("ribbon lags the knot, settles, and gathers slack against the floor",async()=>{
+  const {balloonRibbon} = await import("./helium-balloon.ts");
+  const model = await loadBalloon();
+  const mesh = model.getObjectByName("Balloon_Ribbon");
+  const rope = balloonRibbon(mesh);
+  const positions = mesh.geometry.attributes.position;
+  const initialTip = positions.getX(positions.count-1);
+  const attachment = new THREE.Vector3().fromBufferAttribute(positions,0);
+  const drop = -mesh.geometry.boundingBox.min.y/.15;
+  const tip = rope.points.at(-1);
+  rope.update(.5,0,-6,1/60,false);
+  assert.ok(tip.x<-.35);
+  assert.ok(positions.getX(positions.count-1)<initialTip-.04);
+  assert.equal(rope.points[0].length(),0);
+  assert.ok(attachment.equals(new THREE.Vector3().fromBufferAttribute(positions,0)));
+  for (let i=0;i<180;i++) rope.update(0,0,-6,1/60,false);
+  assert.ok(Math.abs(tip.x)<.05 && Math.abs(tip.y+drop)<.06);
+  const rest = rope.update(0,0,-6,1/60,false);
+  assert.equal(rope.update(0,0,-6,1/60,false),rest);
+  for(let i=1;i<=30;i++) rope.update(0,-.19,-6+.19*i,1/60,false);
+  for(let i=0;i<180;i++) rope.update(0,0,-.3,1/60,false);
+  assert.ok(rope.points.every(p=>p.y>=-.301));
+  assert.ok(rope.points.some(p=>Math.abs(p.x)>.1));
+  rope.update(0,5.7,-6,1/60,true);
+  assert.equal(tip.x,0);
+  assert.ok(Math.abs(tip.y+drop)<1e-6);
+  rope.mesh.geometry.dispose();
+  rope.mesh.material.dispose();
+});
+
+test("monitor approach passes the balloon and ribbon before hiding them, then reverses",async()=>{
+  const {heliumBalloon} = await import("./helium-balloon.ts");
+  const button = Object.assign(new EventTarget(),{style:{},hidden:true});
+  const model = await loadBalloon();
+  const balloon = heliumBalloon(button,{},model);
+  const camera = deskCamera(16/9);
+  const pose = (travel,active=false)=>{
+    balloon.update(camera,active,1/60,false,1,travel);
+    model.updateMatrixWorld(true);
+    return model.position.clone().project(camera);
+  };
+  const desk = pose(0,true);
+  assert.equal(model.getObjectByName("Balloon_Body").material.transmission,0);
+  assert.equal(button.hidden,false);
+  assert.ok(pose(0).distanceTo(desk)<1e-8);
+  assert.equal(button.hidden,true);
+  assert.equal(model.visible,true);
+  const midway = pose(.1);
+  assert.ok(midway.y>desk.y);
+  pose(.419);
+  assert.equal(model.visible,true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const projection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  assert.ok(bounds.applyMatrix4(projection).min.y>1,"even the ribbon clears the frame");
+  pose(1);
+  assert.equal(model.visible,false);
+  assert.ok(pose(.1).distanceTo(midway)<1e-8);
+  assert.equal(model.visible,true);
+  assert.ok(pose(0,true).distanceTo(desk)<1e-8);
+  assert.equal(button.hidden,false);
+  balloon.dispose();
+});
+
+test("ribbon coalesces fast input, limits large jumps and stops uploading idle geometry",async()=>{
+  const {balloonRibbon} = await import("./helium-balloon.ts");
+  const model = await loadBalloon();
+  const mesh = model.getObjectByName("Balloon_Ribbon");
+  const rope = balloonRibbon(mesh);
+  const positions = mesh.geometry.attributes.position;
+  const start = positions.version;
+  rope.update(14,0,-10,1/120,false);
+  assert.ok(Math.abs(rope.points.at(-1).x)<1);
+  for(let i=1;i<120;i++) rope.update(.01,0,-10,1/120,false);
+  assert.equal(positions.version-start,30);
+  for(let i=0;i<200;i++) rope.update(0,0,-10,1/120,false);
+  const asleep = positions.version;
+  for(let i=0;i<120;i++) rope.update(0,0,-10,1/120,false);
+  assert.equal(positions.version,asleep);
+});
+
+test("monitor light ramps in both directions and stops changing at rest",async()=>{
+  const {monitorFade} = await import("./monitor-power.ts");
+  const fade = monitorFade();
+  assert.equal(fade(false,.016,false),0);
+  let light = fade(true,.016,false);
+  assert.ok(light>0 && light<.01);
+  for(let frame=0;frame<16;frame++) light=fade(true,.016,false);
+  assert.ok(light>.4 && light<.6);
+  const reversed = fade(false,.016,false);
+  assert.ok(reversed<light && reversed>light-.07);
+  for(let frame=0;frame<40;frame++) light=fade(true,.016,false);
+  assert.equal(light,1);
+  assert.equal(fade(true,.016,false),1);
+  assert.ok(fade(false,.016,false)>.99);
+  for(let frame=0;frame<30;frame++) light=fade(false,.016,false);
+  assert.equal(light,0);
+  assert.equal(fade(true,0,true),1);
+  assert.equal(fade(false,0,true),0);
+});
+
+test("the OLED is recessed and visible only through the power-symbol holes",async()=>{
+  const {monitorPower} = await import("./monitor-power.ts");
+  const key = monitorPower(new THREE.Box3(new THREE.Vector3(-.731,1.76,.162),new THREE.Vector3(.011,2.37,.174)),
+    new THREE.Box3(new THREE.Vector3(-.625,1.865,.102),new THREE.Vector3(-.095,2.265,.158)));
+  key.button.updateMatrixWorld();
+  const hit = (x,y)=>new THREE.Raycaster(key.button.position.clone().add(new THREE.Vector3(x*.0159,y*.0159,.01)),
+    new THREE.Vector3(0,0,-1)).intersectObject(key.button)[0];
+  const stem=hit(0,.3), cap=hit(0,-.18);
+  assert.equal(stem.object.name,"Power OLED");
+  assert.equal(cap.object.name,"Cutout power cap");
+  assert.ok(stem.distance>cap.distance);
+  for (const theta of [0,-.8,-1.57,-2.4,-Math.PI]) {
+    assert.equal(hit(.47*Math.cos(theta),.47*Math.sin(theta)).object,stem.object);
+  }
+  key.setBrightness(0);
+  const dark=stem.object.material.color.b;
+  key.setBrightness(.5);
+  const half=stem.object.material.color.b;
+  key.setBrightness(1);
+  assert.ok(dark<half && half<stem.object.material.color.b);
+});
+
+test("camera motion reuses lighter buffers and restores full detail on arrival",()=>{
+  const targets=[],materials=[];
+  const renderer={
+    getContext:()=>({getInternalformatParameter:()=>new Int32Array([2])}),
+    getDrawingBufferSize:v=>v.set(2400,1350),
+    setRenderTarget(t){targets.push(t);},render(o){materials.push(o.material);},
+  };
+  const pass=roomOcclusion(renderer,new THREE.PerspectiveCamera());
+  for (const moving of [true,true,false]) pass.render(new THREE.Scene(),new THREE.Vector3(),0,moving);
+  assert.equal(targets[0],targets[3]);
+  assert.equal(targets[0].samples,0);
+  assert.equal(targets[0].width,1440);
+  assert.equal(targets[6].width,2400);
+  assert.equal(targets[6].samples,2);
+  assert.equal(materials.at(-1).uniforms.depthTex.value,targets[6].depthTexture);
+  pass.dispose();
 });

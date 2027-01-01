@@ -5,6 +5,8 @@ import { MOUNTAIN_WIDTH as WIDTH, MOUNTAIN_HEIGHT as HEIGHT, MOUNTAIN_PHASES, mo
 
 export function MountainWallpaper() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // Activity pauses the effect while the room displays the last painted frame.
+  const savedTime = useRef(0);
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
     if (!context) return;
@@ -14,10 +16,11 @@ export function MountainWallpaper() {
     const reader = source.getContext("2d", { willReadFrequently: true });
     if (!reader) return;
     reader.imageSmoothingEnabled = false;
+    const desktop = context.canvas.closest("section");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false;
     let animation = 0;
-    let elapsed = 0;
+    let elapsed = savedTime.current;
     let lastTime: number | null = null;
     let previousPaint = -Infinity;
     let frames: Uint8ClampedArray[] = [];
@@ -35,14 +38,14 @@ export function MountainWallpaper() {
     };
     const tick = (time: number) => {
       if (disposed) return;
-      if (!document.hidden) {
+      if (!document.hidden && !desktop?.inert) {
         if (lastTime !== null) elapsed += Math.min((time - lastTime) / 1000, .1);
         if (time - previousPaint >= 1000 / 16) {
           draw();
           previousPaint = time;
         }
       }
-      lastTime = document.hidden ? null : time;
+      lastTime = document.hidden || desktop?.inert ? null : time;
       animation = requestAnimationFrame(tick);
     };
     const restart = () => {
@@ -60,11 +63,15 @@ export function MountainWallpaper() {
       });
       masks = mountainMasks(frames[1], frames[3], WIDTH, HEIGHT);
       restart();
+      context.canvas.dataset.painted = "";
     }).catch(error => {
-      if (!disposed) console.error("Mountain wallpaper could not load", error);
+      if (disposed) return;
+      context.canvas.dataset.painted = "";
+      console.error("Mountain wallpaper could not load", error);
     });
     reduced.addEventListener("change", restart);
     return () => {
+      savedTime.current = elapsed;
       disposed = true;
       cancelAnimationFrame(animation);
       reduced.removeEventListener("change", restart);

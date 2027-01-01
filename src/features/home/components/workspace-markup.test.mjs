@@ -47,7 +47,16 @@ function assertNoNativeImageDragTargets(html) {
 test("desk has object hotspots and no native image or poster drag targets", () => {
   const html = renderToStaticMarkup(React.createElement(WorkspaceEntrance));
   assertNoNativeImageDragTargets(html);
-  assert.equal((html.match(/<button\b/g) ?? []).length, 7);
+  assert.equal((html.match(/<button\b/g) ?? []).length, 24);
+  assert.match(html,/aria-label="Write to Adarsh"/);
+  assert.match(html,/aria-label="Look at the pen cup"/);
+  assert.match(html,/aria-label="Monitor power" aria-pressed="false"/);
+  assert.doesNotMatch(html,/popover|<audio/);
+  for (const part of ["Play_Pause","Forward","Rewind","Jog_Wheel","Volume_Knob","Volume_Up","Volume_Down"]) {
+    assert.ok(html.includes('data-part="'+part+'"'));
+  }
+  assert.match(html, /aria-label="music"/);
+  assert.match(html, /aria-label="Blue helium balloon/);
   assert.match(html, /aria-label="mirror"/);
   assert.match(html, /aria-label="Start typing test"/);
   assert.match(html, /aria-label="Rotate chair"/);
@@ -122,4 +131,45 @@ test("Desktop exposes its standard menus, disk, Trash and existing sidebar", () 
   for (const label of ["Open Disk", "Open Trash", "Applications", "Wallpapers"]) assert.ok(html.includes(`aria-label="${label}"`));
   assert.doesNotMatch(html, /Apple menu|Macintosh|>Finder</);
   assertNoNativeImageDragTargets(html);
+});
+
+test("the contact sheet identifies Gmail drafts and direct delivery separately",()=>{
+  const {ContactPaper}=loadSource(path.join(folder,"contact-paper.tsx"));
+  for(const directMail of [false,true]){
+    const html=renderToStaticMarkup(React.createElement(ContactPaper,{directMail}));
+    assert.match(html,/Hello there, I’m Adarsh/);
+    assert.match(html,/email me<\/button>/);
+    assert.match(html,/class="paper-reply" hidden/);
+    assert.ok(html.includes(directMail?"Send note":"Open in Gmail"));
+    assert.match(html,/name="message"/);
+    assert.match(html,/<input(?=[^>]*name="email")(?=[^>]*type="email")/);
+  }
+});
+
+test("direct delivery validates notes and uses only the fixed recipient",async t=>{
+  const {POST}=loadSource(path.join(folder,"../../../app/api/contact/route.ts"));
+  const oldKey=process.env.RESEND_API_KEY,oldSender=process.env.CONTACT_FROM;
+  t.after(()=>{
+    if(oldKey===undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY=oldKey;
+    if(oldSender===undefined) delete process.env.CONTACT_FROM; else process.env.CONTACT_FROM=oldSender;
+  });
+  const request=(message,origin="https://example.org")=>new Request("https://example.org/api/contact",{
+    method:"POST",headers:{origin,"content-type":"application/json"},
+    body:JSON.stringify({name:"Visitor",email:"reply@example.org",message,to:"other@example.org"}),
+  });
+  const sent=[];
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    sent.push(JSON.parse(options.body));
+    return Response.json({id:"mock"});
+  });
+  delete process.env.RESEND_API_KEY;
+  assert.equal((await POST(request("Hello"))).status,503);
+  process.env.RESEND_API_KEY="test";
+  process.env.CONTACT_FROM="portfolio@example.org";
+  assert.equal((await POST(request("Hello","https://other.example"))).status,403);
+  assert.equal((await POST(request(" "))).status,400);
+  assert.equal((await POST(request("Hello"))).status,204);
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].to,["adarshkj08@gmail.com"]);
+  assert.equal(sent[0].reply_to,"reply@example.org");
 });

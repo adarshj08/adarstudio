@@ -57,3 +57,58 @@ test("drawer focuses, opens fully, holds a partial drag and clamps at both stops
     delete globalThis.window;
   }
 });
+
+test("cup pulls and full white sides follow the drawer while the divider stays fixed",()=>{
+  const scene = new THREE.Scene();
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1,.6,.04));
+  lower.name = "Fixed lower panel";
+  lower.position.set(1.045,.5,.54);
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(1,.36,.038));
+  upper.name = "File drawer • Open amount";
+  upper.position.set(1.045,.995,1.1366);
+  upper.userData.Open = .72;
+  scene.add(lower,upper);
+  const button = {querySelector:()=>({})};
+  const drawer = fileDrawer(scene,button,()=>{});
+  const divider = scene.getObjectByName("Drawer divider");
+  const seam = new THREE.Box3().setFromObject(divider);
+  const base = new THREE.Box3().setFromObject(lower);
+  const front = new THREE.Box3().setFromObject(upper);
+  assert.equal(divider.material,lower.material);
+  assert.equal(seam.min.x,base.min.x);
+  assert.equal(seam.max.x,base.max.x);
+  assert.ok(Math.abs(seam.min.y-base.max.y)<1e-6);
+  assert.ok(Math.abs(front.min.y-seam.max.y-.001)<1e-6);
+  assert.ok(seam.max.z<upper.position.z+.019 && seam.max.z<lower.position.z+.02);
+  const shelf = new THREE.Box3().setFromObject(scene.getObjectByName("Drawer cavity floor"));
+  const liners = upper.children.filter(child=>child.name==="White drawer side");
+  const movingPull = upper.getObjectByName("Navy cup pull");
+  const fixedPull = lower.getObjectByName("Navy cup pull");
+  assert.equal(movingPull.children[0].material.color.getHex(),0x03213e);
+  assert.equal(movingPull.children[0].material,fixedPull.children[0].material);
+  const fixedPosition = fixedPull.getWorldPosition(new THREE.Vector3());
+  const closedPosition = movingPull.getWorldPosition(new THREE.Vector3());
+  assert.equal(liners.length,2);
+  assert.ok(shelf.max.y<front.min.y && Math.abs(shelf.max.z-seam.min.z)<1e-6);
+  for (const liner of liners) {
+    const box = new THREE.Box3().setFromObject(liner);
+    assert.ok(box.min.y>shelf.max.y && box.max.z>=upper.position.z-.019);
+    assert.ok(box.max.x<upper.position.x-.385 || box.min.x>upper.position.x+.385);
+    assert.equal(liner.material.color.getHex(),0xeeeae1);
+  }
+  button.onkeydown({key:"End",preventDefault(){}});
+  assert.equal(drawer.update(1,true),1);
+  assert.ok(seam.equals(new THREE.Box3().setFromObject(divider)));
+  assert.ok(fixedPosition.equals(fixedPull.getWorldPosition(new THREE.Vector3())));
+  assert.ok(movingPull.getWorldPosition(new THREE.Vector3()).z>closedPosition.z+.8);
+  // Check the former slots from the drawer camera along the exposed tray.
+  scene.updateMatrixWorld(true);
+  const eye = new THREE.Vector3(1.68,2.28,3.14);
+  for (const side of [-1,1]) {
+    for (const z of [.59,.8,1,1.2,1.33]) {
+      const target = new THREE.Vector3(upper.position.x+side*.48,1.0705,z);
+      const ray = new THREE.Raycaster(eye,target.sub(eye).normalize());
+      assert.ok(ray.intersectObjects(liners).length>0);
+    }
+  }
+});

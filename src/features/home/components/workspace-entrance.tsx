@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 
+import { ContactPaper } from "./contact-paper";
 import { LiveRoom } from "./live-room";
 import { MacDesktop } from "./mac-desktop";
 import { MonitorFinish } from "./monitor-finish";
@@ -11,9 +12,60 @@ import { TypingResults } from "./typing-results";
 import type { TypingResult } from "./typing-session";
 
 
-type Motion = "mirror-moving" | "drawer-moving" | "moving" | "keyboard-moving" | "results-moving" | "retry-moving" | "return-moving" | "shutdown-to-keyboard" | "return-keyboard-moving";
-type Destination = "mirror" | "drawer" | "desk" | "desktop" | "keyboard" | "results";
-type View = Destination | "starting" | "shutting-down" | Motion;
+type Motion = "cup-moving" | "paper-moving" | "music-moving" | "mirror-moving" | "drawer-moving" | "moving" | "keyboard-moving" | "results-moving" | "retry-moving" | "return-moving" | "shutdown-to-keyboard" | "return-keyboard-moving";
+type Destination = "cup" | "paper" | "music" | "mirror" | "drawer" | "desk" | "desktop" | "keyboard" | "results";
+type View = Destination | "powered-off" | "starting" | "shutting-down" | Motion;
+
+// A three-pixel pitch keeps the shaft and stepped arrowhead on the same grid.
+const arrowPixels = Array.from({length:21},(_,row)=>{
+  const offset = Math.abs(row-10);
+  const end = offset<=5 ? 42 : 12;
+  const start = Math.round(offset*1.1);
+  return Array.from({length:end-start},(_,col)=>
+    `M${(start+col)*3} ${row*3}h2.45v2.45h-2.45Z`).join("");
+}).join("");
+
+function LedArrow({label}:{label:"Back"|"Music"|"Monitor"}) {
+  const right = label!=="Music";
+  return <svg viewBox="0 0 126 63" aria-hidden="true" className="led-arrow">
+    <path d={arrowPixels} transform={right ? "translate(126 0) scale(-1 1)" : undefined}/>
+    <text x={right?45:81} y="37" textAnchor="middle">{label}</text>
+  </svg>;
+}
+
+// The tip of the index finger is centered on column 8. The stepped
+// silhouette and cuff use the same LED spacing as the navigation arrows.
+const handPixels = [
+  ".......###",
+  "......#####",
+  "......#####",
+  "......#####",
+  "......#####",
+  "......#####",
+  "......#####",
+  "......#####.##",
+  "......#####.###.##",
+  "......#####.###.###",
+  "......#####.###.###.#",
+  ".###..#########.###.##",
+  "#####.#############.##",
+  ".####.################",
+  "..####################",
+  "...###################",
+  "....##################",
+  ".....#################",
+  ".....#################",
+  "......###############",
+  ".......#############",
+  "........###########",
+  "........###########",
+  "",
+  ".......#############",
+  ".......##########.##",
+  ".......##########.##",
+  ".......#############",
+].map((row,y)=>Array.from(row,(cell,x)=>cell==="#" ?
+  `M${x*3} ${y*3}h2.45v2.45h-2.45Z` : "").join("")).join("");
 
 function DesktopClock() {
   const [now, setNow] = useState<Date | null>(null);
@@ -34,18 +86,24 @@ function DesktopClock() {
   </time>;
 }
 
-export function WorkspaceEntrance() {
+export function WorkspaceEntrance({directMail=false}:{directMail?:boolean}={}) {
+  const [musicOrigin,setMusicOrigin] = useState<View>("desk");
   const [mirrorOrigin,setMirrorOrigin] = useState<"desk"|"drawer">("desk");
   const [view, setView] = useState<View>("desk");
   const [result, setResult] = useState<TypingResult | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [wallpaper, setWallpaper] = useState("mountain-cycle");
+  const [reply,setReply]=useState(false);
+  const caret=useRef<{x:number;y:number}|null>(null);
   const roomMotion = useRef({ x: 0, y: 0 });
   const scene = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const play = useRef<((to:string, done:()=>void)=>void)|null>(null);
   const chain = useRef<HTMLButtonElement>(null);
-  const computerOn = useRef(false);
+  const desktop = useRef<HTMLElement>(null);
+  const captureDesktop = useRef<(() => void)|null>(null);
+  const [computerOn,setComputerOn] = useState(false);
+  const [preloadingDesktop,setPreloadingDesktop] = useState(false);
   const powerTransition = useRef(false);
   const entryPath = useRef<"monitor" | "keyboard">("monitor");
   const destination = useRef<Destination>("desktop");
@@ -83,7 +141,7 @@ export function WorkspaceEntrance() {
     const id = generation.current;
     const timer = window.setTimeout(() => {
       if (generation.current !== id) return;
-      computerOn.current = true;
+      setComputerOn(true);
       powerTransition.current = false;
       setView("desktop");
     }, COMPUTER_STARTUP_DELAY);
@@ -102,18 +160,20 @@ export function WorkspaceEntrance() {
     if (expected && activeMotion.current !== expected) return;
     clearTimeout(timeout.current);
     activeMotion.current = null;
+    setPreloadingDesktop(false);
+    if (destination.current !== "music") setMusicOrigin("desk");
     generation.current += 1;
     if (expected === "shutdown-to-keyboard") {
       move("return-keyboard-moving", "desk");
       return;
     }
     if (destination.current === "desk") { resetDesk(); return; }
-    if (destination.current === "desktop" && !computerOn.current) {
+    if (destination.current === "desktop" && !computerOn) {
       powerTransition.current = true;
       setView("starting");
       return;
     }
-    if (destination.current === "desktop" || destination.current === "results") computerOn.current = true;
+    if (destination.current === "desktop" || destination.current === "results") setComputerOn(true);
     powerTransition.current = false;
     setView(destination.current);
   }
@@ -127,15 +187,36 @@ export function WorkspaceEntrance() {
   function move(motion: Motion, target: Destination) {
     if (pullGesture.current) releaseChain(pullGesture.current.id);
     clearTimeout(timeout.current);
+    if(target==="paper") setReply(false);
     destination.current = target;
     activeMotion.current = motion;
     const id = ++generation.current;
 
-    setExpanded(false);
-    setView(motion);
-    const pose = motion === "shutdown-to-keyboard" ? "keyboard" : target === "mirror" || target === "drawer" || target === "desk" || target === "keyboard" ? target : "monitor";
-    play.current?.(pose, () => { if (generation.current === id) finish(motion); });
-    resetParallax();
+    const begin = () => {
+      if (generation.current!==id) return;
+      setExpanded(false);
+      // Resume the existing session behind the CRT preview while travelling.
+      // Cold boots and trips to the results screen keep their own timing.
+      setPreloadingDesktop(computerOn && target==="desktop");
+      setView(motion);
+      const pose = motion === "shutdown-to-keyboard" ? "keyboard" : target === "desktop" || target === "results" ? "monitor" : target;
+      play.current?.(pose, () => { if (generation.current === id) finish(motion); });
+      resetParallax();
+    };
+    if (view==="desktop") captureDesktop.current?.();
+    // Crossfade in place. Suspend the desktop before the camera starts so
+    // only the WebGL canvas moves, with no second layer chasing the glass.
+    if (view==="desktop" && desktop.current && !expanded && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const fade = desktop.current.animate([{opacity:1},{opacity:0}],{duration:160,easing:"ease-in-out",fill:"forwards"});
+      if (fade?.finished) {
+        void fade.finished.then(() => {
+          begin();
+          requestAnimationFrame(()=>fade.cancel());
+        },begin);
+        return;
+      }
+    }
+    begin();
   }
   function enterKeyboard() {
     setStartOnArrival(false);
@@ -148,7 +229,11 @@ export function WorkspaceEntrance() {
     move(view === "desktop" || view === "results" ? "retry-moving" : "keyboard-moving", "keyboard");
   }
   function enter() {
-    if ((view !== "desk" && view !== "drawer") || activeMotion.current || powerTransition.current) return;
+    if ((view !== "desk" && view !== "drawer" && view !== "music") || activeMotion.current || powerTransition.current) return;
+    if (view==="music" && (musicOrigin==="desktop" || musicOrigin==="results")) {
+      move("moving",musicOrigin);
+      return;
+    }
     entryPath.current = "monitor";
     returnTarget.current = "monitor";
     move("moving", "desktop");
@@ -161,39 +246,69 @@ export function WorkspaceEntrance() {
     else setView("desktop");
   }
   function resetDesk() {
-    computerOn.current = false;
     powerTransition.current = false;
     resetParallax();
-    setView("desk"); setExpanded(false); setResult(null);
+    setView("desk"); setExpanded(false);
+    if (!computerOn) setResult(null);
     requestAnimationFrame(() => (returnTarget.current === "keyboard" ? keyboardButton : enterButton).current?.focus());
   }
   function shutDown() {
     if ((view !== "desktop" && view !== "results") || activeMotion.current || powerTransition.current) return;
     clearTimeout(timeout.current);
     generation.current += 1;
-    computerOn.current = false;
+    setComputerOn(false);
     powerTransition.current = true;
     setView("shutting-down");
     timeout.current = setTimeout(() => {
       returnTarget.current = entryPath.current;
-      move(entryPath.current === "keyboard" ? "shutdown-to-keyboard" : "return-moving", "desk");
+      powerTransition.current = false;
+      setExpanded(false);
+      setView("powered-off");
     }, COMPUTER_SHUTDOWN_DELAY);
+  }
+  function togglePower() {
+    if (activeMotion.current || powerTransition.current) return;
+    if (view==="powered-off") {
+      powerTransition.current = true;
+      setView("starting");
+    } else if (view==="desktop" || view==="results") {
+      shutDown();
+    } else if (view==="desk" || view==="drawer") {
+      if (!computerOn) enter();
+      else {
+        setComputerOn(false);
+        setResult(null);
+      }
+    }
   }
   function restartComputer() {
     if (view !== "desktop" || powerTransition.current || activeMotion.current) return;
     clearTimeout(timeout.current);
     generation.current += 1;
-    computerOn.current = false;
+    setComputerOn(false);
     powerTransition.current = true;
     setExpanded(false);
     setView("starting");
   }
+  function focusMusic() {
+    if (activeMotion.current || !(monitorView || view==="desk" || view==="keyboard" || view==="drawer")) return;
+    // Moving cancels any pending shutdown timer or startup effect.
+    powerTransition.current = false;
+    setMusicOrigin(view);
+    move("music-moving","music");
+  }
   function leave() {
-    if (view === "mirror" && mirrorOrigin === "drawer") move("return-moving","drawer");
+    if (activeMotion.current) return;
+    if (view==="powered-off" || view==="starting" || view==="shutting-down") {
+      powerTransition.current = false;
+      move(entryPath.current==="keyboard" ? "shutdown-to-keyboard" : "return-moving","desk");
+      return;
+    }
+    if ((view==="music" && musicOrigin==="drawer") || (view === "mirror" && mirrorOrigin === "drawer")) move("return-moving","drawer");
     else if (view !== "desk") move("return-moving", "desk");
   }
   const [dark, setDark] = useState(false);
-  const monitorView = view === "desktop" || view === "results" || view === "starting" || view === "shutting-down";
+  const monitorView = view==="powered-off" || view === "desktop" || view === "results" || view === "starting" || view === "shutting-down";
   const powerView = view === "starting" || view === "shutting-down" || view === "return-moving" || view === "shutdown-to-keyboard" || view === "return-keyboard-moving";
 
   return (
@@ -221,15 +336,18 @@ export function WorkspaceEntrance() {
         }
       }} onPointerLeave={resetParallax} onPointerCancel={resetParallax}>
         <div ref={scene} className={dark ? "scene-depth lights-out" : "scene-depth"}>
-        <LiveRoom focusMirror={() => {
+        <LiveRoom caret={caret} cupFocused={view==="cup"} focusCup={()=>{
+          if (view==="desk" && !activeMotion.current) move("cup-moving","cup");
+        }} focusPaper={()=>{
+          if ((view==="desk" || view==="cup") && !activeMotion.current) move("paper-moving","paper");
+        }} captureDesktop={captureDesktop} computerOn={computerOn} togglePower={togglePower} focusMusic={focusMusic} focusMirror={() => {
           if ((view==="desk" || view==="drawer") && !dark && !activeMotion.current) {
             setMirrorOrigin(view);
             move("mirror-moving","mirror");
           }
         }} noteStart={noteStart} focusDrawer={() => { if (view === "desk" && !activeMotion.current) move("drawer-moving", "drawer"); }} pressedKeys={pressedKeys} motion={roomMotion} monitor={enterButton} keyboard={keyboardButton} chain={chain} pullDistance={pullDistance} play={play} dark={dark} />
         {view === "mirror" && <button className="desk-back mirror-back" onClick={leave} aria-label={mirrorOrigin==="drawer" ? "Back to the drawer" : "Back to the desk"}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Back
+          <LedArrow label="Back"/>
         </button>}
         {view === "desk" && <div className="live-pendant">
           <span id="chain-help" hidden>Tap or pull down to switch the room light.</span>
@@ -272,6 +390,9 @@ export function WorkspaceEntrance() {
         {(view === "desk" || view === "drawer") &&
           <button ref={enterButton} className="monitor-hotspot" onClick={enter} aria-label="Enter the computer">
             <svg aria-hidden="true"><polygon /></svg><span>monitor</span>
+            {view==="desk" && <svg className="monitor-hand led-arrow" viewBox="0 0 66 84" aria-hidden="true">
+              <path d={handPixels}/>
+            </svg>}
           </button>}
         {(view === "desk" || view === "drawer") &&
           <button ref={keyboardButton} className="monitor-hotspot keyboard-hotspot" onClick={enterKeyboard} aria-label="Open keyboard typing game">
@@ -284,22 +405,34 @@ export function WorkspaceEntrance() {
           }} />}
         {(view === "starting" || view === "shutting-down") && <ComputerPowerScreen phase={view} />}
         {monitorView && <MonitorFinish />}
-        {view === "desktop" && <section className="screen-interface" aria-label="Computer desktop">
-          <MacDesktop wallpaper={wallpaper} onWallpaper={setWallpaper} onOpenGame={enterKeyboard} onShutdown={shutDown} onRestart={restartComputer} onLastResult={result ? () => setView("results") : undefined}>
-            <ComputerShutdownButton onShutdown={shutDown} />
-            <button aria-label={expanded ? "Fit to monitor" : "Expand screen"} aria-pressed={expanded} onClick={() => { resetParallax(); setExpanded(!expanded); }}>⤢</button>
-            <DesktopClock />
-          </MacDesktop>
-        </section>}
+        {computerOn && <Activity mode={view==="desktop" || preloadingDesktop ? "visible" : "hidden"}>
+          <section className="screen-interface" aria-label="Computer desktop" ref={desktop} inert={preloadingDesktop}>
+            <MacDesktop preloading={preloadingDesktop} wallpaper={wallpaper} onWallpaper={setWallpaper} onOpenGame={enterKeyboard} onShutdown={shutDown} onRestart={restartComputer} onLastResult={result ? () => setView("results") : undefined}>
+              <ComputerShutdownButton onShutdown={shutDown} />
+              <button aria-label={expanded ? "Fit to monitor" : "Expand screen"} aria-pressed={expanded} onClick={() => { resetParallax(); setExpanded(!expanded); }}>⤢</button>
+              <DesktopClock />
+            </MacDesktop>
+          </section>
+        </Activity>}
         {view === "keyboard" && <TypingGame noteStart={noteStart} startOnArrival={startOnArrival} monitor={enterButton} pressedKeys={pressedKeys} onComplete={completeRound} onComputer={openComputer} />}
         {view === "results" && result && <TypingResults result={result} onRetry={retryRound} onComputer={openComputer} onShutdown={shutDown} />}
         </div>
       </div>
-      {view !== "desk" && view !== "mirror" && view !== "mirror-moving" && !monitorView && !powerView && <div className="entrance-controls">
-        <button className="desk-back" onClick={leave} aria-label="Back to the desk">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>}
+      <Activity mode={view==="paper" ? "visible" : "hidden"}>
+        <ContactPaper reply={reply} setReply={setReply} caret={caret} directMail={directMail}/>
+      </Activity>
+      {(monitorView || view==="cup" || view==="paper" || view==="music" || view==="drawer" || view==="keyboard") &&
+        <nav className={monitorView ? "monitor-actions" : view==="music" || view==="cup" || view==="paper" ? "room-actions" : "entrance-controls"} aria-label="Room navigation">
+          {monitorView && <button className="desk-back music-arrow" aria-label="Music" onClick={focusMusic}>
+            <LedArrow label="Music"/>
+          </button>}
+          {view==="music" && <button className="desk-back monitor-arrow" aria-label="Monitor" onClick={enter}>
+            <LedArrow label="Monitor"/>
+          </button>}
+          <button className="desk-back" aria-label={view==="drawer" || view==="keyboard" ? "Back to the desk" : "Back"} onClick={leave}>
+            <LedArrow label="Back"/>
+          </button>
+        </nav>}
     </main>
   );
 }

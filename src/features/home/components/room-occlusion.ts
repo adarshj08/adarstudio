@@ -120,6 +120,11 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   const scene = new THREE.WebGLRenderTarget(width,height,{
     type:THREE.HalfFloatType, depthTexture:depth, samples,
   });
+  // Reuse a lighter color/depth pair during camera travel. The final
+  // composite still fills the screen, and resting views retain full detail.
+  const travel = new THREE.WebGLRenderTarget(1440,810,{
+    type:THREE.HalfFloatType, depthTexture:new THREE.DepthTexture(1440,810),
+  });
   const ao = new THREE.WebGLRenderTarget(800,450,{
     type:THREE.HalfFloatType, format:THREE.RGFormat, depthBuffer:false,
     minFilter:THREE.NearestFilter, magFilter:THREE.NearestFilter,
@@ -138,12 +143,16 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   const evaluate = pass(horizons), finish = pass(composite);
   const quad = new FullScreenQuad(evaluate);
   return {
-    render(world:THREE.Scene,pivot:THREE.Vector3,spin:number) {
+    render(world:THREE.Scene,pivot:THREE.Vector3,spin:number,moving=false) {
+      const target = moving ? travel : scene;
+      uniforms.depthTex.value = target.depthTexture!;
+      uniforms.imageTex.value = target.texture;
+      uniforms.pixel.value.set(1/target.width,1/target.height);
       uniforms.swivel.value.copy(pivot);
       uniforms.spin.value = spin;
       const matrix = camera.projectionMatrix.elements;
       focal.set(matrix[0]*.5,matrix[5]*.5);
-      renderer.setRenderTarget(scene);
+      renderer.setRenderTarget(target);
       renderer.render(world,camera);
       renderer.setRenderTarget(ao);
       quad.material = evaluate;
@@ -156,6 +165,7 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
       quad.dispose();
       evaluate.dispose();
       finish.dispose();
+      travel.dispose();
       scene.dispose();
       ao.dispose();
     },

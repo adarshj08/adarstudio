@@ -29,6 +29,15 @@ test("the paper cycles jokes only on arrival and highlights only Start", () => {
     const version = note.update(null,false);
     assert.equal(note.update(null,false),version);
     assert.ok(note.update(null,true)>version);
+    const joke = lines.slice();
+    const music = note.update(null,false,"Track two");
+    assert.deepEqual(lines.slice(0,2).map(([text])=>text),["Next song","Track two"]);
+    assert.deepEqual(lines.slice(-3),joke.slice(-3));
+    assert.equal(note.update(null,false,"Track two"),music);
+    note.update(null,false,"Track three");
+    assert.equal(lines[1][0],"Track three");
+    note.update(null,false);
+    assert.deepEqual(lines,joke);
   } finally {
     if (previous) globalThis.document = previous;
     else delete globalThis.document;

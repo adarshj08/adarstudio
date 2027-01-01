@@ -10,6 +10,7 @@ export function BlueWhiteWallpaper() {
     const context = surface?.getContext("2d");
     if (!surface || !context) return;
     const image = new Image();
+    const desktop = context.canvas.closest("section");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false;
     let animation = 0;
@@ -18,7 +19,7 @@ export function BlueWhiteWallpaper() {
 
     const tick = (time: number) => {
       if (disposed) return;
-      if (!document.hidden && time - previous >= 125) {
+      if (!document.hidden && !desktop?.inert && time - previous >= 125) {
         render?.(time);
         previous = time;
       }
@@ -101,13 +102,15 @@ export function BlueWhiteWallpaper() {
         context.putImageData(output, 0, 0);
       };
       restart();
+      context.canvas.dataset.painted = "";
     };
+    image.onerror = () => { context.canvas.dataset.painted = ""; };
     image.src = "/wallpapers/blue-white-water.png";
     reduced.addEventListener("change", restart);
     return () => {
       disposed = true;
       cancelAnimationFrame(animation);
-      image.onload = null;
+      image.onload = image.onerror = null;
       reduced.removeEventListener("change", restart);
     };
   }, []);

@@ -72,6 +72,7 @@ export function LakeWallpaper({ animated = true }: { animated?: boolean }) {
 
     let animation = 0;
     let lastFrame = -Infinity;
+    const desktop = context.canvas.closest("section");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     function draw(milliseconds: number) {
       if (!context) return;
@@ -99,7 +100,7 @@ export function LakeWallpaper({ animated = true }: { animated?: boolean }) {
       }
     }
     const tick = (time: number) => {
-      if (!document.hidden && time - lastFrame >= 1000 / 12) {
+      if (!document.hidden && !desktop?.inert && time - lastFrame >= 1000 / 12) {
         draw(time);
         lastFrame = time;
       }

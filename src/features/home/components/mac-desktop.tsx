@@ -36,8 +36,8 @@ export function MacIcon({ kind }: { kind: "folder" | "disk" | "trash" | "editor"
   </svg>;
 }
 
-export function MacDesktop({ children, wallpaper, onWallpaper, onOpenGame, onShutdown, onRestart, onLastResult }: {
-  children: ReactNode; wallpaper: string; onWallpaper: (id: string) => void; onOpenGame: () => void; onShutdown: () => void; onRestart: () => void; onLastResult?: () => void;
+export function MacDesktop({ children, preloading = false, wallpaper, onWallpaper, onOpenGame, onShutdown, onRestart, onLastResult }: {
+  children: ReactNode; preloading?: boolean; wallpaper: string; onWallpaper: (id: string) => void; onOpenGame: () => void; onShutdown: () => void; onRestart: () => void; onLastResult?: () => void;
 }) {
   const [power, expand, clock] = Children.toArray(children);
   const [windows, setWindows] = useState<WindowState[]>([]);
@@ -69,7 +69,9 @@ export function MacDesktop({ children, wallpaper, onWallpaper, onOpenGame, onShu
   const trashed = folders.filter(folder => folder.trashed);
   const trashedDocuments = textDocuments.filter(document => document.trashed);
   const trashCount = trashed.length + trashedDocuments.length;
-  useEffect(() => { menuButtons.current.system?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    if (!preloading) menuButtons.current.system?.focus({ preventScroll: true });
+  }, [preloading]);
 
   useEffect(() => { try { window.localStorage.setItem("mac.folders", JSON.stringify(folders)); } catch {} }, [folders]);
   useEffect(() => { try { window.localStorage.setItem("mac.notes", notes); } catch {} }, [notes]);

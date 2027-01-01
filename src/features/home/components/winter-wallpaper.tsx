@@ -22,6 +22,7 @@ export function WinterWallpaper() {
     still.height = HEIGHT;
     const source = still.getContext("2d");
     if (!source) return;
+    const desktop = context.canvas.closest("section");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false;
     let animation = 0;
@@ -94,7 +95,7 @@ export function WinterWallpaper() {
       context.globalAlpha = 1;
     };
     const tick = (time: number) => {
-      if (!document.hidden && time - lastFrame >= 1000 / 16) {
+      if (!document.hidden && !desktop?.inert && time - lastFrame >= 1000 / 16) {
         draw(time);
         lastFrame = time;
       }
@@ -111,13 +112,15 @@ export function WinterWallpaper() {
       source.drawImage(image, 0, 0, WIDTH, HEIGHT);
       loaded = true;
       restart();
+      context.canvas.dataset.painted = "";
     };
+    image.onerror = () => { context.canvas.dataset.painted = ""; };
     image.src = "/wallpapers/winter-forest-lake-v2.png";
     reduced.addEventListener("change", restart);
     return () => {
       disposed = true;
       cancelAnimationFrame(animation);
-      image.onload = null;
+      image.onload = image.onerror = null;
       reduced.removeEventListener("change", restart);
     };
   }, []);

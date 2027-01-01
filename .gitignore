@@ -44,6 +44,8 @@ __pycache__/
 # Keep only the live room and its runtime assets
 /public/workspace/*
 !/public/workspace/Light_On.glb
+!/public/workspace/helium-balloon.glb
+!/public/workspace/music-player.glb
 !/public/workspace/Light_On.json
 !/public/workspace/room-diffuse.json
 !/public/workspace/room-diffuse.png
@@ -71,3 +73,9 @@ __pycache__/
 .netlify/
 playwright-report/
 test-results/
+
+# Original audio backups before web compression
+/.music-originals/
+
+# Keep downloaded songs local while tracking player metadata
+/public/music/*.mp3

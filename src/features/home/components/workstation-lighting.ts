@@ -40,7 +40,16 @@ function deskShading(name:string) {
     totalDiffuse *= mix(1.,.40 - .055*lip,bakeWeight);
     totalSpecular *= mix(1.,.16,bakeWeight);
   `;
-  if (name.startsWith("File drawer") || /^(Drawer |Folder|File pages|Tab(\.|$))/.test(name)) return `
+  if (/^(Drawer |Folder|File pages|Tab(\.|$))/.test(name)) return `
+    // The desktop ends at z=.71. Let the files emerge from its shadow as
+    // the drawer slides forward, with softer light down between folders.
+    float daylightReach = smoothstep(.44,.99,bakePosition.z);
+    float heightReach = smoothstep(.86,1.10,bakePosition.y);
+    float shade = mix(.075,1.,daylightReach)*mix(.28,1.,heightReach);
+    totalDiffuse *= mix(1.,shade,bakeWeight);
+    totalSpecular *= mix(1.,shade*shade,bakeWeight);
+  `;
+  if (name.startsWith("File drawer")) return `
     float exposed = smoothstep(.40,.86,bakePosition.z);
     float shade = mix(.15,1.,exposed);
     totalDiffuse *= mix(1.,shade,bakeWeight);

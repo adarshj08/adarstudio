@@ -157,24 +157,22 @@ export function housingOutline(scene:THREE.Object3D, names:string[], movingRoot?
 
 // Continue the alternating links at the top of the exported chain. One
 // instanced mesh keeps the extra length inexpensive on tall screens.
-export function extendPullChain(cord:THREE.Box3, metal:THREE.Material) {
-  const center = cord.getCenter(new THREE.Vector3());
-  const pitch = .026;
-  const count = 256;
-  const geometry = new THREE.TorusGeometry(.011,.0026,8,20);
-  geometry.scale(1,.018/.011,1);
-  const links = new THREE.InstancedMesh(geometry,metal,count);
-  links.name = "Upper pull chain";
-  links.receiveShadow = true;
-  const matrix = new THREE.Matrix4();
-  const topCenter = cord.max.y-.0206;
-  for (let i=0;i<count;i++) {
-    matrix.makeRotationY((i%2)*Math.PI/2);
-    matrix.setPosition(center.x,topCenter+(i+1)*pitch,center.z);
-    links.setMatrixAt(i,matrix);
-  }
-  cord.max.y += count*pitch;
-  return links;
+export function roomPendant() {
+  const pendant = new THREE.Group();
+  pendant.position.set(2.52,2.48,.25);
+  const plastic = new THREE.MeshStandardMaterial({
+    color:0x03213e, roughness:.42, emissive:0x011124,
+  });
+  // A continuous flexible cord extends above even the tallest portrait framing.
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,8,16),plastic);
+  cord.position.y = 4.05;
+  const profile = [
+    [0,-.075],[.038,-.075],[.042,-.073],[.044,-.069],
+    [.044,.069],[.042,.073],[.038,.075],[.015,.075],[.012,.085],[0,.085],
+  ].map(([x,y])=>new THREE.Vector2(x,y));
+  const grip = new THREE.Mesh(new THREE.LatheGeometry(profile,48),plastic);
+  pendant.add(cord,grip);
+  return pendant;
 }
 
 // Extend the set above the tallest portrait framing, keeping the lower

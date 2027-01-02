@@ -1,7 +1,9 @@
 "use client";
+import { desktopImprint } from "./desktop-imprint";
+import { LedLoadingBar } from "./computer-power";
 import { preload } from "react-dom";
 import { useEffect, useRef, type RefObject } from "react";
-import { roomOcclusion, roomDust } from "./room-occlusion";
+import { roomOcclusion, roomDust, directMotion } from "./room-occlusion";
 import { addFiberRelief, addWallPlaster, installCloth, plasterTexture } from "./surface-relief";
 import { monitorFade, monitorPower } from "./monitor-power";
 import { cupCamera, cupDistance, frameCup, penNames, penMotion, writingPen, paperCamera, paperDistance, paperFov } from "./stationery";
@@ -20,12 +22,15 @@ import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { letterTexture } from "./letter-texture";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { screenState, previewInterval, tightenBounds } from "./room-performance";
 import { modelData } from "./model-data";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import layout from "../../../../public/workspace/keyboard-note/layout.json";
 import on from "../../../../public/workspace/Light_On.json";
 import { lightingSettings as settings, applyBake } from "./workstation-lighting";
 
+const setDecoderWorkers=MeshoptDecoder.useWorkers;
 const roomURL=process.env.ROOM_MODEL || "/workspace/Light_On.glb?baked=1";
 const balloonURL=process.env.BALLOON_MODEL || "/workspace/helium-balloon.glb";
 const playerURL=process.env.PLAYER_MODEL || "/workspace/music-player.glb";
@@ -134,6 +139,7 @@ type Props = {
   dark: boolean;
 };
 export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePower,noteStart,focusPaper,focusCup,cupFocused,caret,focusMusic,focusMirror,focusDrawer,pressedKeys,motion,monitor,keyboard,chain,pullDistance,play: playRef,dark}:Props) {
+  const loading=useRef<HTMLDivElement>(null);
   preload(roomURL,{as:"fetch",crossOrigin:"anonymous",fetchPriority:"high"});
   const penButtons=useRef<(HTMLButtonElement|null)[]>([]);
   const drag=useRef<{id:number;index:number;dx:number;dy:number}|null>(null);
@@ -160,6 +166,17 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
   useEffect(()=>{ lighting.current={dark,since:performance.now()}; },[dark]);
   useEffect(()=>{
     const surface=canvas.current!;
+    const loaderPanel=loading.current!;
+    let loaded=0;
+    const progress=(value:number)=>{
+      if(abort.signal.aborted || value<=loaded) return;
+      loaded=value;
+      loaderPanel.style.setProperty("--led-progress",String(value));
+    };
+    const options=new URLSearchParams(location.search);
+    const adaptive=options.get("adaptive")!=="0";
+    const abort=new AbortController();
+    progress(8);
     const renderer=new THREE.WebGLRenderer({canvas:surface,antialias:true});
     renderer.toneMapping = THREE.AgXToneMapping;
     const daylightExposure = settings.dayExposure;
@@ -177,7 +194,8 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     RectAreaLightUniformsLib.init();
     const world=new THREE.Scene();
     const enhanced = !mobile && renderer.extensions.has("EXT_color_buffer_float");
-    const occlusion = enhanced ? roomOcclusion(renderer,camera) : null;
+    const occlusion = enhanced ? roomOcclusion(renderer,camera,options.get("blur")!=="0") : null;
+    const directBlur = !enhanced && options.get("blur")!=="0" ? directMotion(renderer,camera) : null;
     const dust = enhanced ? roomDust() : null;
     if (dust) world.add(dust);
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -199,12 +217,15 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     let powerKey: ReturnType<typeof monitorPower>;
     // Reuse the same texture throughout a power transition.
     const preview = document.createElement("canvas");
-    preview.width = 320;
-    preview.height = 240;
+    preview.width = 640;
+    preview.height = 480;
+    let overlay:HTMLCanvasElement|null=null;
+    let captureID=0;
     const phosphor = new THREE.CanvasTexture(preview);
     phosphor.colorSpace = THREE.SRGBColorSpace;
     const paintScreen = (on:boolean,wallpaper?:HTMLCanvasElement|null)=>{
       const ctx = preview.getContext("2d")!;
+      ctx.setTransform(2,0,0,2,0,0);
       ctx.fillStyle = on ? "#587da2" : "#fff";
       ctx.fillRect(0,0,320,240);
       if (on) {
@@ -213,13 +234,18 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
           const scale = Math.max(320/wallpaper.width,226/wallpaper.height);
           const w = wallpaper.width*scale, h = wallpaper.height*scale;
           ctx.drawImage(wallpaper,(320-w)/2,14+(226-h)/2,w,h);
+          if(wallpaper.classList.contains("rain-landscape") && wallpaper.nextElementSibling instanceof HTMLCanvasElement){
+            ctx.save();
+            ctx.globalCompositeOperation="screen";
+            ctx.drawImage(wallpaper.nextElementSibling,(320-w)/2,14+(226-h)/2,w,h);
+            ctx.restore();
+          }
         }
-        ctx.fillStyle = "#ecede5";
-        ctx.fillRect(0,0,320,14);
-        ctx.fillStyle = "#152435";
-        ctx.font = "bold 9px monospace";
-        ctx.fillText("File   Edit   View   Special",9,10);
-        ctx.fillText("Desktop",272,10);
+        if(overlay) ctx.drawImage(overlay,0,0,320,240);
+        else {
+          ctx.fillStyle = "#ecede5";
+          ctx.fillRect(0,0,320,14);
+        }
       }
       phosphor.needsUpdate = true;
     };
@@ -231,7 +257,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     const drawerOpen = {value:0};
     let baked = false;
     let plaster:THREE.DataTexture|undefined;
-    const diffuse = new THREE.TextureLoader().load("/workspace/room-diffuse.png", () => {
+    const diffuse = new THREE.TextureLoader().load(process.env.DIFFUSE || "/workspace/room-diffuse.png", () => {
       baked = true;
     });
     diffuse.colorSpace = THREE.NoColorSpace;
@@ -254,8 +280,17 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     captureRef.current=()=>{
       const wallpaper = depth.querySelector<HTMLCanvasElement>(".mac-desktop-area canvas");
       if (!wallpaper) return;
+      const desktop=wallpaper.closest<HTMLElement>(".mac-desktop");
+      const id=++captureID;
+      overlay=null;
       paintScreen(true,wallpaper);
       lastFrame = "";
+      if(desktop) void desktopImprint(desktop).then(layer=>{
+        if(disposed || id!==captureID) return;
+        overlay=layer;
+        paintScreen(true,wallpaper);
+        lastFrame="";
+      }).catch(()=>{ /* Restricted browsers retain the native wallpaper. */ });
     };
     playRef.current=(to,done)=>{
       if (to==="music") {
@@ -316,10 +351,53 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     let previousAmount = 0;
     let glass:THREE.Mesh;
 
-    const loader=new GLTFLoader();
+    // Dispatch large buffers to decoder workers. Small buffers cost less
+    // to decode inline than they cost to clone and queue.
+    let workers=false;
+    if(navigator.hardwareConcurrency>=4 && typeof Worker!=="undefined"){
+      try { setDecoderWorkers(2); workers=true; } catch { /* CSP may prohibit blob workers. */ }
+    }
+    const loader=new GLTFLoader().setMeshoptDecoder({
+      ...MeshoptDecoder,
+      async decodeGltfBufferAsync(count:number,size:number,source:Uint8Array,mode:string,filter?:string){
+        if(count*size>=65536 && workers){
+          try { return await MeshoptDecoder.decodeGltfBufferAsync(count,size,source,mode,filter); }
+          catch { /* Retry inline if the worker failed. */ }
+        }
+        await MeshoptDecoder.ready;
+        const target=new Uint8Array(count*size);
+        MeshoptDecoder.decodeGltfBuffer(target,count,size,source,mode,filter);
+        return target;
+      }
+    });
+    let pendingModels=0;
     async function loadModel(url:string, onLoad:Parameters<GLTFLoader["load"]>[1]) {
-      const data=await modelData(await fetch(url));
-      if (!disposed) onLoad(await loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url)));
+      pendingModels++;
+      async function parse(path:string){
+        const response=await fetch(path,{signal:abort.signal,priority:url===roomURL?"high":"low"});
+        if(url===roomURL) progress(20);
+        const data=await modelData(response,url===roomURL ? fraction=>progress(20+Math.floor(48*fraction)) : undefined);
+        if(url===roomURL) progress(68);
+        if(!disposed) return loader.parseAsync(data,THREE.LoaderUtils.extractUrlBase(path));
+      }
+      try {
+        const gltf=await parse(url).catch(error=>{
+          if(disposed || !url.endsWith(".gz")) throw error;
+          const name=url===roomURL?"Light_On":url===balloonURL?"helium-balloon":"music-player";
+          return parse("/workspace/"+name+".glb");
+        });
+        if(gltf) onLoad(gltf);
+      } catch(error) {
+        if(!disposed){
+          console.error("Unable to load room asset",url,error);
+          if(url===roomURL) loaderPanel.querySelector("span")!.textContent="Room failed to load. Refresh to retry.";
+        }
+      } finally {
+        if(--pendingModels===0 && workers && !disposed){
+          setDecoderWorkers(0);
+          workers=false;
+        }
+      }
     }
     const cord=new THREE.Box3().setFromObject(pendant);
     const pullTip = new THREE.Vector3();
@@ -357,6 +435,34 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     }
     loadCloth(clothURL);
     let lit = false;
+    let revision=-1;
+    const projection=new THREE.Matrix4(),frustum=new THREE.Frustum(),glassBox=new THREE.Box3();
+    let session:HTMLElement|null=null;
+    let sessionCanvas:HTMLCanvasElement|null=null;
+    function updateScreen(weight:number){
+      if(!lit || !adaptive || reduced.matches || !finish || (origin!=="monitor" && destination!=="monitor")){
+        if(session) screenState(session).interval=Infinity;
+        if(!lit){ session=null; sessionCanvas=null; }
+        return;
+      }
+      if(!session?.isConnected){
+        session=depth.querySelector<HTMLElement>(".screen-interface[aria-label='Computer desktop']");
+        sessionCanvas=null;
+        revision=-1;
+      }
+      if(!session) return;
+      const state=screenState(session);
+      if(!session.inert) return;
+      const visible=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+        .intersectsBox(glassBox);
+      state.interval=previewInterval(visible,weight);
+      if(!visible || revision===state.revision) return;
+      if(!sessionCanvas?.isConnected) sessionCanvas=session.querySelector(".mac-desktop-area canvas");
+      if(!sessionCanvas?.hasAttribute("data-painted")) return;
+      paintScreen(true,sessionCanvas);
+      revision=state.revision;
+      lastFrame="";
+    }
     const fadePower = monitorFade();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const approach = (value:number, target:number, speed:number, dt:number) => {
@@ -366,7 +472,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     const easeX = parallaxAxis(), easeY = parallaxAxis();
     const draw=(now:number)=>{
       frame=requestAnimationFrame(draw);
-      if(!ready)return;
+      if(!ready || document.hidden)return;
       const target=poses[destination];
       const ease=finish && !reduced.matches ? flight.advance(now) : 1;
       if (framing) framing.currentTime = 1000*ease;
@@ -448,7 +554,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       previousAngle = angle;
       previousAmount = drawerOpen.value = amount;
       const spin = chair!.spin;
-      deck.listen(camera,musicCenter);
+      if(!audio.paused || finish) deck.listen(camera,musicCenter);
       const noteVersion = note.update(noteStart.current,ease===1 && !!finish,deck.next);
       const playerVisible = destination==="desk" || destination==="keyboard" || destination==="drawer";
       const playerVersion = playerVisible || destination==="music" || finish
@@ -465,10 +571,13 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       const balloonPose = balloon?.update(camera,destination==="desk" && !finish,dt,reduced.matches,day,deskTravel);
       if (lit!==power.current) {
         lit = power.current;
+        if(!lit){ captureID++; overlay=null; }
         // Leave the last frame on the glass while its emission fades out.
         if (lit) paintScreen(true,depth.querySelector<HTMLCanvasElement>(".mac-desktop-area canvas"));
         lastFrame = "";
       }
+      const display = destination === "monitor" ? ease : origin === "monitor" ? 1-ease : 0;
+      updateScreen(display);
       const brightness = fadePower(lit,dt,reduced.matches);
       const state = finish || penMoving ? "" : `${brightness}:${playerVersion}:${balloonPose}:${extensionDistance}:${movingFurniture}:${mirror!.frame()}:${noteVersion}:${!!noteStart.current}:${spin}:${angle}:${amount}:${width}:${aspect}:${destination}:${lookX}:${lookY}:${day}:${exposure}:${baked}:${elapsed<550?elapsed:0}:${!!monitor.current}:${!!penButtons.current[0]}`;
       const pressed = pressedKeys.current;
@@ -497,7 +606,6 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       daylight.value = day;
       const material=glass.material as THREE.MeshStandardMaterial;
       material.emissiveIntensity = brightness * 1.25/Math.max(.68,exposure);
-      const display = destination === "monitor" ? ease : origin === "monitor" ? 1-ease : 0;
       const bounce = -extensionDistance + (drag === null && !reduced.matches && elapsed<550
         ? -.055*Math.sin(elapsed*.014)*Math.exp(-elapsed/210) : 0);
       pendant.position.y = restHeight + bounce;
@@ -562,8 +670,16 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       if (!night && (destination==="desk" || destination==="drawer" || destination==="mirror")) {
         mirror!.capture(renderer,world,`${baked}:${angle}:${amount}:${day===1}:${brightness===1}`,now,!movingFurniture || ease===1 && !!finish);
       }
-      if (occlusion) occlusion.render(world,chair!.pivot.position,spin,ease>0 && ease<1);
-      else renderer.render(world,camera);
+      if (occlusion) occlusion.render(world,chair!.pivot.position,spin,ease>0 && ease<1,now);
+      else {
+        renderer.render(world,camera);
+        directBlur?.render(ease>0 && ease<1,now,THREE.MathUtils.lerp(distances[origin]||5,distances[destination]||5,ease));
+      }
+      if(!surface.hasAttribute("data-ready")){
+        surface.dataset.ready="";
+        progress(100);
+        loaderPanel.dataset.complete="";
+      }
       if (ease===1 && finish) {
         framing?.cancel();
         framing = undefined;
@@ -584,6 +700,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
         disposeScene(gltf.scene);
         return;
       }
+      progress(85);
       world.add(gltf.scene);
       gltf.scene.traverse(obj=>{ if(obj.userData.name) obj.name=obj.userData.name; });
       raiseRoom(gltf.scene);
@@ -636,6 +753,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       glass.geometry.computeBoundingBox();
       glass.geometry.computeBoundingSphere();
       const screen=new THREE.Box3().setFromObject(glass);
+      glassBox.copy(screen);
       powerKey = monitorPower(new THREE.Box3().setFromObject(gltf.scene.getObjectByName("ABS face")!),screen);
       world.add(powerKey.button);
       const keyboardRoot = gltf.scene.getObjectByName("Keyboard and note")!;
@@ -829,6 +947,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       bounceLight.position.copy(glow.position).addScaledVector(outward,size.x*.46);
       bounceLight.position.y -= size.y*.52;
       world.add(glow,bounceLight);
+      if(options.get("culling")!=="0") tightenBounds(gltf.scene,()=>destination!=="desk" && !finish);
       camera.copy(poses.desk);
       if(finish) {
         start.copy(camera);
@@ -837,9 +956,12 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       renderer.shadowMap.needsUpdate=true;
       ready=true;
       draw(performance.now());
+
     });
     return ()=>{
       disposed=true;
+      abort.abort();
+      if(workers) setDecoderWorkers(0);
       mirror?.dispose();
       deck.dispose();
       music.current = null;
@@ -858,6 +980,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       key.dispose();
       reflections.dispose();
       occlusion?.dispose();
+      directBlur?.dispose();
       dust?.geometry.dispose();
       dust?.material.dispose();
       renderer.dispose();
@@ -886,6 +1009,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     pens.current[held.index].release(cancel);
   }
   return <>
+    <div ref={loading} className="room-loading"><LedLoadingBar label="Loading..." /></div>
     <canvas ref={canvas} className="live-room" aria-hidden="true"/>
     <button className="bezel-power" ref={powerButton} aria-label="Monitor power"
       aria-pressed={computerOn} onClick={togglePower}/>

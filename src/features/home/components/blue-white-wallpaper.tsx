@@ -1,5 +1,6 @@
 "use client";
 
+import { painted, wallpaperInterval } from "./room-performance";
 import { useEffect, useRef } from "react";
 
 export function BlueWhiteWallpaper() {
@@ -19,9 +20,10 @@ export function BlueWhiteWallpaper() {
 
     const tick = (time: number) => {
       if (disposed) return;
-      if (!document.hidden && !desktop?.inert && time - previous >= 125) {
+      if (time - previous >= wallpaperInterval(desktop,125)) {
         render?.(time);
         previous = time;
+        painted(desktop);
       }
       animation = requestAnimationFrame(tick);
     };
@@ -105,7 +107,7 @@ export function BlueWhiteWallpaper() {
       context.canvas.dataset.painted = "";
     };
     image.onerror = () => { context.canvas.dataset.painted = ""; };
-    image.src = "/wallpapers/blue-white-water.png";
+    image.src = process.env.WATER || "/wallpapers/blue-white-water.png";
     reduced.addEventListener("change", restart);
     return () => {
       disposed = true;

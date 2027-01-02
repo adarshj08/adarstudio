@@ -1,5 +1,6 @@
 "use client";
 
+import { painted, wallpaperInterval } from "./room-performance";
 import { useEffect, useRef } from "react";
 import { MOUNTAIN_WIDTH as WIDTH, MOUNTAIN_HEIGHT as HEIGHT, MOUNTAIN_PHASES, mountainMasks, renderMountainCycle } from "./mountain-cycle";
 
@@ -10,9 +11,10 @@ async function prepareMountain() {
   const reader = source.getContext("2d", { willReadFrequently: true });
   if (!reader) throw new Error("Missing 2D canvas");
   reader.imageSmoothingEnabled = false;
+  const urls={dawn:process.env.DAWN,day:process.env.DAY,dusk:process.env.DUSK,night:process.env.NIGHT};
   const images = MOUNTAIN_PHASES.map(phase => {
     const image = new Image();
-    image.src = `/wallpapers/mountain-cycle/${phase}.png`;
+    image.src = urls[phase] || `/wallpapers/mountain-cycle/${phase}.png`;
     return image;
   });
   await Promise.all(images.map(image => image.decode()));
@@ -28,7 +30,7 @@ async function prepareMountain() {
 export function MountainWallpaper() {
   const prepared = useRef<ReturnType<typeof prepareMountain> | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  // Activity pauses the effect while the room displays the last painted frame.
+  // Keep phase across Activity suspension when the CRT leaves the view.
   const savedTime = useRef(0);
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
@@ -50,14 +52,16 @@ export function MountainWallpaper() {
     };
     const tick = (time: number) => {
       if (disposed) return;
-      if (!document.hidden && !desktop?.inert) {
+      const interval=wallpaperInterval(desktop,1000 / 16);
+      if (Number.isFinite(interval)) {
         if (lastTime !== null) elapsed += Math.min((time - lastTime) / 1000, .1);
-        if (time - previousPaint >= 1000 / 16) {
+        if (time - previousPaint >= interval) {
           draw();
           previousPaint = time;
+          painted(desktop);
         }
       }
-      lastTime = document.hidden || desktop?.inert ? null : time;
+      lastTime = Number.isFinite(interval) ? time : null;
       animation = requestAnimationFrame(tick);
     };
     const restart = () => {

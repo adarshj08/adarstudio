@@ -275,7 +275,7 @@ test("music stays accessible through startup and shutdown without stale power ti
   } finally { h.dispose(); }
 });
 
-test("Back keeps a suspended desktop and re-entry skips boot until shutdown",async()=>{
+test("Back keeps an inert desktop and re-entry skips boot until shutdown",async()=>{
   const h = createWorkspaceHarness();
   const room = ()=>h.find(node=>node.type.name==="LiveRoom").props;
   const desktop = ()=>h.find(node=>node.props.children?.props?.["aria-label"]==="Computer desktop").props.mode;
@@ -284,10 +284,12 @@ test("Back keeps a suspended desktop and re-entry skips boot until shutdown",asy
     await h.advance(1000);
     assert.equal(desktop(),"visible");
     h.click("Back");
-    assert.equal(desktop(),"hidden");
+    assert.equal(desktop(),"visible");
+    assert.equal(h.find(node=>node.props["aria-label"]==="Computer desktop").props.inert,true);
     await h.end("desk");
     assert.equal(room().computerOn,true);
     assert.equal(desktop(),"hidden");
+    assert.equal(h.find(node=>node.props["aria-label"]==="Computer desktop").props.inert,true);
     await h.advance(5000);
     h.click("Enter the computer");
     assert.equal(desktop(),"visible");

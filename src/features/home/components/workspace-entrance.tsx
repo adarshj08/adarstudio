@@ -1,17 +1,23 @@
 "use client";
 
 import { Activity, useEffect, useRef, useState } from "react";
-
 import { LedArrow } from "./led-arrow";
 import { ContactPaper } from "./contact-paper";
 import { LiveRoom } from "./live-room";
-import { MacDesktop } from "./mac-desktop";
+import dynamic from "next/dynamic";
 import { MonitorFinish } from "./monitor-finish";
 import { ComputerPowerScreen, ComputerShutdownButton, COMPUTER_STARTUP_DELAY, COMPUTER_SHUTDOWN_DELAY } from "./computer-power";
-import { TypingGame } from "./typing-game";
-import { TypingResults } from "./typing-results";
 import type { TypingResult } from "./typing-session";
 
+const DesktopSession=dynamic(()=>import("./mac-desktop").then(module=>module.MacDesktop));
+function MacDesktop(props:React.ComponentProps<typeof DesktopSession>){
+  return <DesktopSession {...props}/>;
+}
+const GameSession=dynamic(()=>import("./typing-game").then(module=>module.TypingGame));
+function TypingGame(props:React.ComponentProps<typeof GameSession>){
+  return <GameSession {...props}/>;
+}
+const TypingResults=dynamic(()=>import("./typing-results").then(module=>module.TypingResults));
 
 type Motion = "cup-moving" | "paper-moving" | "music-moving" | "mirror-moving" | "drawer-moving" | "moving" | "keyboard-moving" | "results-moving" | "retry-moving" | "return-moving" | "shutdown-to-keyboard" | "return-keyboard-moving";
 type Destination = "cup" | "paper" | "music" | "mirror" | "drawer" | "desk" | "desktop" | "keyboard" | "results";
@@ -173,6 +179,9 @@ export function WorkspaceEntrance({directMail=false,clothURL="/workspace/sage-cl
     if (pullGesture.current) releaseChain(pullGesture.current.id);
     clearTimeout(timeout.current);
     if(target==="paper") setReply(false);
+    if(target==="desktop") void import("./mac-desktop");
+    if(target==="keyboard") void import("./typing-game");
+    if(target==="results") void import("./typing-results");
     destination.current = target;
     activeMotion.current = motion;
     const id = ++generation.current;
@@ -189,7 +198,7 @@ export function WorkspaceEntrance({directMail=false,clothURL="/workspace/sage-cl
       resetParallax();
     };
     if (view==="desktop") captureDesktop.current?.();
-    // Crossfade in place. Suspend the desktop before the camera starts so
+    // Crossfade in place. Hide the desktop before the camera starts so
     // only the WebGL canvas moves, with no second layer chasing the glass.
     if (view==="desktop" && desktop.current && !expanded && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const fade = desktop.current.animate([{opacity:1},{opacity:0}],{duration:160,easing:"ease-in-out",fill:"forwards"});
@@ -294,6 +303,7 @@ export function WorkspaceEntrance({directMail=false,clothURL="/workspace/sage-cl
     else if (view !== "desk") move("return-moving", "desk");
   }
   const [dark, setDark] = useState(false);
+  const monitorInRoom=preloadingDesktop || view==="return-moving" || view==="retry-moving" || view==="music-moving";
   const monitorView = view==="powered-off" || view === "desktop" || view === "results" || view === "starting" || view === "shutting-down";
   const powerView = view === "starting" || view === "shutting-down" || view === "return-moving" || view === "shutdown-to-keyboard" || view === "return-keyboard-moving";
 
@@ -397,9 +407,9 @@ export function WorkspaceEntrance({directMail=false,clothURL="/workspace/sage-cl
           }} />}
         {(view === "starting" || view === "shutting-down") && <ComputerPowerScreen phase={view} />}
         {monitorView && <MonitorFinish />}
-        {computerOn && <Activity mode={view==="desktop" || preloadingDesktop ? "visible" : "hidden"}>
-          <section className="screen-interface" aria-label="Computer desktop" ref={desktop} inert={preloadingDesktop}>
-            <MacDesktop preloading={preloadingDesktop} wallpaper={wallpaper} onWallpaper={setWallpaper} onOpenGame={enterKeyboard} onShutdown={shutDown} onRestart={restartComputer} onLastResult={result ? () => setView("results") : undefined}>
+        {computerOn && <Activity mode={view==="desktop" || monitorInRoom ? "visible" : "hidden"}>
+          <section className="screen-interface" aria-label="Computer desktop" ref={desktop} inert={view!=="desktop"}>
+            <MacDesktop preloading={view!=="desktop"} wallpaper={wallpaper} onWallpaper={setWallpaper} onOpenGame={enterKeyboard} onShutdown={shutDown} onRestart={restartComputer} onLastResult={result ? () => setView("results") : undefined}>
               <ComputerShutdownButton onShutdown={shutDown} />
               <button aria-label={expanded ? "Fit to monitor" : "Expand screen"} aria-pressed={expanded} onClick={() => { resetParallax(); setExpanded(!expanded); }}>⤢</button>
               <DesktopClock />

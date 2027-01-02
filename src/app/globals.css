@@ -1,4 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Bowlby+One+SC&family=Caveat:wght@500&display=swap");
+@import "@fontsource/bowlby-one-sc/400.css";
+@import "@fontsource/caveat/500.css";
 @import "tailwindcss";
 @import "@fontsource/pixelify-sans/latin-600.css";
 
@@ -179,16 +180,16 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 .typing-app-icon { display: grid; place-items: center; width: 9cqw; height: 8cqw; font-size: 6cqw; color: #345f76; }
 .applications-window { background: #edf0e4; }
 
-.blue-white-wallpaper, .blue-white-preview { background: url("/wallpapers/blue-white-water.png") center / cover no-repeat; }
+.blue-white-wallpaper, .blue-white-preview { background: var(--water,url("/wallpapers/blue-white-water.png")) center / cover no-repeat; }
 .wallpaper-choice { margin-bottom: 2cqw; }
 .wallpaper-choice[aria-pressed=false] { border-color: #a5b3b7; }
 
 .wallpaper-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; margin-bottom: 2cqw; }
 .wallpaper-picker-heading h1 { margin: 0; }
 .wallpaper-close { border: 1px solid #8da3ad; background: #f0f1e8; border-radius: 3px; color: #294659; font-size: max(16px, 2.6cqw); line-height: 1; min-width: 26px; min-height: 26px; padding: .3cqw .8cqw; }
-.winter-wallpaper, .winter-preview { background: url("/wallpapers/winter-forest-lake-v2.png") center / cover no-repeat; }
+.winter-wallpaper, .winter-preview { background: var(--winter,url("/wallpapers/winter-forest-lake-v2.png")) center / cover no-repeat; }
 
-.mountain-wallpaper, .mountain-preview { background: url("/wallpapers/mountain-cycle/dawn.png") center / cover no-repeat; }
+.mountain-wallpaper, .mountain-preview { background: var(--dawn,url("/wallpapers/mountain-cycle/dawn.png")) center / cover no-repeat; }
 
 .room-parallax-layers { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 .room-parallax-plate { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; will-change: transform; }
@@ -196,11 +197,67 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 .room-camera-surface { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
 
 /* Computer power states stay inside the actual monitor glass. */
-.computer-power-screen { display: flex; align-items: center; justify-content: center; background: #0c1519; color: #f2f4ee; }
-.computer-power-status { display: flex; flex-direction: column; align-items: center; gap: 2cqw; }
-.computer-power-status p { margin: 0; font-size: clamp(14px, 2.6cqw, 24px); font-weight: 400; }
-.computer-power-spinner { display: block; width: clamp(30px, 7cqw, 60px); height: auto; animation: computer-power-spin .9s linear infinite; }
-@keyframes computer-power-spin { to { transform: rotate(360deg); } }
+.computer-power-screen { display: flex; align-items: center; justify-content: center; background: #050708; color: #f2f4ee; }
+@property --led-progress {
+  syntax: "<integer>";
+  initial-value: 0;
+  inherits: true;
+}
+.led-loading {
+  display: grid;
+  justify-items: center;
+  width: min(70vw, 344px);
+  gap: .55em;
+  color: #1d9bf0;
+  font: 600 clamp(20px, 3vw, 29px)/1 "Pixelify Sans", monospace;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  text-shadow: 0 0 9px #008fff55;
+  transition: --led-progress .25s linear;
+}
+.led-track {
+  width: 100%;
+  padding: 1.5%;
+  border: .13em solid currentColor;
+  box-shadow: inset 0 0 6px #008fff42, 0 0 8px #008fff44;
+  clip-path: polygon(1% 0,99% 0,99% 10%,100% 10%,100% 90%,99% 90%,99% 100%,1% 100%,1% 90%,0 90%,0 10%,1% 10%);
+}
+.led-track div {
+  aspect-ratio: 16;
+  background: linear-gradient(90deg,currentColor calc(var(--led-progress)*1%),#1d9bf01a 0);
+  mask: repeating-linear-gradient(to right, black 0 1.26%,transparent 1.26% 1.5625%),
+        repeating-linear-gradient(black 0 80%,transparent 80% 100%) 0 0/100% 25%;
+  mask-composite: intersect;
+}
+.led-percent { font-size: .8em; font-variant-numeric: tabular-nums; }
+.led-percent::after { counter-reset: loaded var(--led-progress); content: counter(loaded) "%"; }
+.crt-meter {
+  position: absolute;
+  top: 74%;
+  left: 50%;
+  transform: translate(-50%, -70%);
+  width: 46%;
+  text-align: center;
+  color: #fafbf8;
+  font: 400 clamp(15px, 3cqw, 26px)/1.25 monospace;
+  text-shadow: 0 0 .18em #ffffff70;
+  animation: led-power linear both;
+}
+.crt-track { display: block; width: 100%; filter: drop-shadow(0 0 .065em #ffffff96); }
+.crt-track path:first-child { vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.crt-strips { clip-path: inset(0 calc(100% - var(--led-progress)*1%) 0 0); }
+@keyframes led-power { from { --led-progress: 0; } to { --led-progress: 100; } }
+.room-loading {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: #0c1519; z-index: 1100;
+  transition: opacity .15s .24s, visibility 0s .39s;
+}
+.entrance:has(.room-loading:not([data-complete])) { background: #0c1519; }
+.room-loading[data-complete] { opacity: 0; visibility: hidden; pointer-events:none; }
+@media (prefers-reduced-motion: reduce) {
+  .room-loading,.led-loading { transition: none; }
+  .crt-meter { animation:none; --led-progress:100; }
+}
 .os-menubar .computer-shutdown { display: grid; place-items: center; color: #294659; padding: 0; width: 2.7cqw; min-width: 20px; aspect-ratio: 1; }
 .computer-shutdown svg { display: block; width: 100%; height: 100%; }
 .computer-shutdown:hover { color: #913f40; }
@@ -208,7 +265,7 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 @media (max-width: 700px) {
   .starting .screen-interface, .shutting-down .screen-interface { position: fixed; left: 16px; top: 50%; transform: translateY(-55%); width: calc(100vw - 32px); height: auto; aspect-ratio: 4/3; max-height: calc(100svh - 100px); z-index: 4; border-radius: 10px; box-shadow: 0 0 0 200vmax #071b12ba; }
 }
-@media (prefers-reduced-motion: reduce) { .computer-power-spinner { animation: none; } }
+
 .screen-interface, .screen-interface * { cursor: url("/cursors/white-pixel-arrow-outline.svg") 1 1, url("/cursors/white-pixel-arrow-outline.png") 1 1, auto; }
 
 /* Classic Macintosh desktop and desk accessories. */
@@ -304,7 +361,9 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 /* Fine-grained housing is a separate close-up render. The glass treatment is
    intentionally scoped to the physical monitor, never to room/keyboard views. */
 .monitor-filter-definitions { position: absolute; pointer-events: none; }
-.monitor-closeup:not(.screen-expanded) .screen-interface { border-radius: 5% / 6%; filter: url("#monitor-glass-bulge"); }
+.monitor-closeup:not(.screen-expanded) .screen-interface { border-radius: 5% / 6%; }
+/* The meter already follows the glass profile in its SVG. */
+.monitor-closeup:not(.screen-expanded) .screen-interface:not(.computer-power-screen) { filter: url("#monitor-glass-bulge"); }
 .monitor-closeup:not(.screen-expanded) .screen-interface::before { content: ''; position: absolute; inset: 0; z-index: 600; pointer-events: none; border-radius: inherit; background: url("/workspace/crt-glass-grain.png") repeat, radial-gradient(ellipse 74% 48% at 30% -8%, #ffffff80, #ffffff12 64%, transparent 66%), linear-gradient(128deg, #fff0 27%, #ffffff08 45%, #fff0 58%); opacity: .36; }
 .monitor-closeup:not(.screen-expanded) .screen-interface::after { z-index: 601; background: radial-gradient(ellipse at center, transparent 47%, #07131652 100%), repeating-linear-gradient(0deg, #08192015 0 1px, transparent 1px 3px); box-shadow: inset 0 0 32px #0714198c, inset 2px 3px 5px #eaf5f329, inset -2px -3px 7px #06111666; }
 @media (max-width: 700px) { .mac-menu-control > button { min-height: 22px; }.mac-titlebar button { min-height: 18px; }.mac-pull-down { min-width: 155px; }.mac-finder-name { display: none; } }
@@ -334,7 +393,7 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 .rain-wallpaper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .rain-wallpaper canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
 .rain-wallpaper canvas + canvas { mix-blend-mode: screen; }
-.rain-preview { background: url('/workspace/psychedelic-rain.png') center / cover; }
+.rain-preview { background: var(--rain,url('/workspace/psychedelic-rain.png')) center / cover; }
 .mac-file[draggable="true"] { -webkit-user-drag: element; }
 
 @media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
@@ -365,7 +424,7 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 :is(.desk, .drawer) .drawer-pull[style] { display: block; }
 .drawer-pull:active { cursor: grabbing; }
 .drawer-pull.monitor-hotspot { touch-action: none; }
-.monitor-closeup:not(.screen-expanded) .lights-out .screen-interface {
+.monitor-closeup:not(.screen-expanded) .lights-out .screen-interface:not(.computer-power-screen) {
   filter: url("#monitor-glass-bulge") brightness(.72);
 }
 
@@ -624,11 +683,11 @@ button:focus-visible { outline: 2px solid #efffb9; outline-offset: 4px; }
 }
 @keyframes crt-wake {
   from { opacity: 0; }
-  65%, to { opacity: 1; }
+  12%, to { opacity: 1; }
 }
 @keyframes crt-sleep {
   from, to { opacity: 0; }
-  25%, 72% { opacity: 1; }
+  8%, 90% { opacity: 1; }
 }
 
 /* Keep the guide visible independently of the original hover label. */

@@ -47,6 +47,8 @@ function assertNoNativeImageDragTargets(html) {
 test("desk has object hotspots and no native image or poster drag targets", () => {
   const html = renderToStaticMarkup(React.createElement(WorkspaceEntrance));
   assertNoNativeImageDragTargets(html);
+  assert.match(html,/room-loading/);
+  assert.doesNotMatch(html,/desk-preview/);
   assert.equal((html.match(/<button\b/g) ?? []).length, 20);
   assert.doesNotMatch(html,/pen-grip|<span>pen cup<|<span>drag pen</);
   assert.match(html,/aria-label="Write to Adarsh"/);
@@ -109,14 +111,19 @@ test("photo folder includes both supplied photographs", () => {
 });
 
 
-test("computer power states announce shutdown and keep startup visually blank", () => {
+test("computer power states show the curved meter on startup and shutdown", () => {
   const shutdown = renderToStaticMarkup(React.createElement(ComputerPowerScreen, { phase: "shutting-down" }));
   assert.match(shutdown, /role="status"/);
   assert.match(shutdown, /Shutting down/);
-  assert.match(shutdown, /computer-power-spinner/);
+  assert.match(shutdown, /crt-track/);
   assert.match(shutdown, /aria-busy="true"/);
   const starting = renderToStaticMarkup(React.createElement(ComputerPowerScreen, { phase: "starting" }));
-  assert.match(starting, /class="typing-sr-only" role="status">Starting computer/);
+  assert.match(starting, /Starting computer/);
+  assert.match(starting,/crt-track/);
+  for(const markup of [starting,shutdown]){
+    assert.match(markup,/led-percent/);
+    assert.equal(markup.match(/class="crt-strips" d="([^"]+)"/)[1].split("M").length-1,50);
+  }
   assert.doesNotMatch(starting, /computer-power-spinner/);
   const button = renderToStaticMarkup(React.createElement(ComputerShutdownButton, { onShutdown() {} }));
   assert.match(button, /aria-label="Shut down computer"/);

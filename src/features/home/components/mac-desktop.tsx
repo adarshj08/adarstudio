@@ -233,7 +233,12 @@ export function MacDesktop({ children, preloading = false, wallpaper, onWallpape
     }
   };
 
-  return <div ref={root} className="mac-desktop" style={{ filter: `brightness(${brightness / 100})` }} onKeyDown={event => {
+  return <div ref={root} className="mac-desktop" style={{
+    "--water":process.env.WATER && `url("${process.env.WATER}")`,
+    "--winter":process.env.WINTER && `url("${process.env.WINTER}")`,
+    "--dawn":process.env.DAWN && `url("${process.env.DAWN}")`,
+    "--rain":process.env.RAIN && `url("${process.env.RAIN}")`,
+    filter: `brightness(${brightness / 100})` } as React.CSSProperties} onKeyDown={event => {
     if (sleeping) { setSleeping(false); requestAnimationFrame(() => menuButtons.current.system?.focus()); event.preventDefault(); event.stopPropagation(); return; }
     if (rename && event.key === "Tab") {
       const controls = Array.from(root.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(".mac-rename-dialog input, .mac-rename-dialog button") ?? []);

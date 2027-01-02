@@ -1,5 +1,6 @@
 "use client";
 
+import { painted, wallpaperInterval } from "./room-performance";
 import { useEffect, useRef } from "react";
 
 const WIDTH = 720;
@@ -95,9 +96,10 @@ export function WinterWallpaper() {
       context.globalAlpha = 1;
     };
     const tick = (time: number) => {
-      if (!document.hidden && !desktop?.inert && time - lastFrame >= 1000 / 16) {
+      if (time - lastFrame >= wallpaperInterval(desktop,1000 / 16)) {
         draw(time);
         lastFrame = time;
+        painted(desktop);
       }
       if (!disposed && !reduced.matches) animation = requestAnimationFrame(tick);
     };
@@ -115,7 +117,7 @@ export function WinterWallpaper() {
       context.canvas.dataset.painted = "";
     };
     image.onerror = () => { context.canvas.dataset.painted = ""; };
-    image.src = "/wallpapers/winter-forest-lake-v2.png";
+    image.src = process.env.WINTER || "/wallpapers/winter-forest-lake-v2.png";
     reduced.addEventListener("change", restart);
     return () => {
       disposed = true;

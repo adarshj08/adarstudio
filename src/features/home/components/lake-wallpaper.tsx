@@ -1,5 +1,6 @@
 "use client";
 
+import { painted, wallpaperInterval } from "./room-performance";
 import { useEffect, useRef } from "react";
 
 const WIDTH = 480;
@@ -100,15 +101,17 @@ export function LakeWallpaper({ animated = true }: { animated?: boolean }) {
       }
     }
     const tick = (time: number) => {
-      if (!document.hidden && !desktop?.inert && time - lastFrame >= 1000 / 12) {
+      if (time - lastFrame >= wallpaperInterval(desktop,1000 / 12)) {
         draw(time);
         lastFrame = time;
+        painted(desktop);
       }
       if (animated && !reduced.matches) animation = requestAnimationFrame(tick);
     };
     const restart = () => {
       cancelAnimationFrame(animation);
       draw(0);
+      context.canvas.dataset.painted = "";
       if (animated && !reduced.matches) animation = requestAnimationFrame(tick);
     };
     restart();

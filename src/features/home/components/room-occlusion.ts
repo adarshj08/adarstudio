@@ -69,12 +69,96 @@ const horizons = reconstruct + `
   }
 `;
 
+const motionShader = `
+  uniform mat4 previousClip;
+  uniform float shutter;
+  void applyMotion(vec3 point) {
+    // Project the view-space point through the last lens. Perspective
+    // yields radial trails for a dolly and parallel trails for a pan.
+    if (shutter > 0.) {
+      vec4 prev = previousClip * vec4(point,1.);
+      if (prev.w > .001) {
+        vec2 offset = (st - (prev.xy/prev.w*.5+.5))*shutter;
+        vec2 pixels = vec2(textureSize(imageTex,0));
+        offset *= min(1., min(8.,pixels.x*.006)/max(.001,length(offset*pixels)));
+        if(length(offset*pixels) > .25){
+          vec3 sum=gl_FragColor.rgb*5.;
+          for(int i=1;i<=4;i++){
+            vec2 stepUV=offset*(float(i)*.25);
+            sum+=(5.-float(i))*(texture2D(imageTex,st-stepUV).rgb+texture2D(imageTex,st+stepUV).rgb);
+          }
+          gl_FragColor.rgb=sum/25.;
+        }
+      }
+    }
+  }
+`;
+
+function cameraMotion(camera:THREE.PerspectiveCamera) {
+  const previous=new THREE.Matrix4();
+  let lastTime=0;
+  const uniforms={previousClip:{value:new THREE.Matrix4()},shutter:{value:0}};
+  return {
+    uniforms,
+    update(moving:boolean,now:number){
+      const dt=now-lastTime;
+      uniforms.shutter.value=moving && lastTime>0 && dt>0 && dt<160 ? 10/Math.min(32,Math.max(dt,6)) : 0;
+      uniforms.previousClip.value.multiplyMatrices(previous,camera.matrixWorld);
+      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      lastTime=now;
+      return uniforms.shutter.value>0;
+    }
+  };
+}
+
+// Direct rendering has no depth texture. Approximate the visible surface
+// at the focus plane, copying the resolved framebuffer only during travel.
+export function directMotion(renderer:THREE.WebGLRenderer,camera:THREE.PerspectiveCamera){
+  const motion=cameraMotion(camera);
+  const size=new THREE.Vector2();
+  const imageTex={value:null as THREE.FramebufferTexture|null};
+  const distanceToSubject={value:1};
+  const material=new THREE.ShaderMaterial({
+    uniforms:{...motion.uniforms,imageTex,distanceToSubject,inverseProjection:{value:camera.projectionMatrixInverse}},
+    vertexShader,depthTest:false,depthWrite:false,toneMapped:false,
+    fragmentShader:`
+      varying vec2 st;
+      uniform sampler2D imageTex;
+      uniform float distanceToSubject;
+      uniform mat4 inverseProjection;
+      ${motionShader}
+      void main(){
+        vec4 ray=inverseProjection*vec4(st*2.-1.,1.,1.);
+        gl_FragColor=texture2D(imageTex,st);
+        applyMotion(ray.xyz*(distanceToSubject/max(.001,-ray.z)));
+      }
+    `
+  });
+  const quad=new FullScreenQuad(material);
+  return {
+    render(moving:boolean,now:number,distance:number){
+      if(!motion.update(moving,now)) return;
+      renderer.getDrawingBufferSize(size);
+      if(imageTex.value?.image.width!==size.x || imageTex.value?.image.height!==size.y){
+        imageTex.value?.dispose();
+        imageTex.value=new THREE.FramebufferTexture(size.x,size.y);
+        imageTex.value.minFilter=imageTex.value.magFilter=THREE.LinearFilter;
+      }
+      distanceToSubject.value=distance;
+      renderer.copyFramebufferToTexture(imageTex.value);
+      quad.render(renderer);
+    },
+    dispose(){ imageTex.value?.dispose(); material.dispose(); quad.dispose(); }
+  };
+}
+
 const composite = reconstruct + `
   uniform sampler2D imageTex, aoTex;
   uniform vec2 aoSize;
   uniform mat4 cameraWorld;
   uniform vec3 swivel;
   uniform float spin;
+  ${motionShader}
   uniform vec2 focal;
   void main() {
     float depth = -viewPoint(st).z;
@@ -89,6 +173,7 @@ const composite = reconstruct + `
       sum += w*sampleAO.x;
     }
     gl_FragColor = texture2D(imageTex,st);
+    if (shutter > 0.) applyMotion(viewPoint(st));
     // Reconstruct the tangential screen velocity of the rotating upholstery.
     // The lift, casters and distant room stay sharp.
     if (abs(spin) > .1) {
@@ -111,7 +196,7 @@ const composite = reconstruct + `
   }
 `;
 
-export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.PerspectiveCamera) {
+export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.PerspectiveCamera,blur=true) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   // Match the capped canvas resolution so fine edges survive the final pass.
   const width = size.x, height = size.y;
@@ -135,7 +220,9 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   // Each travel sample sits at the center of a 3x3 block of depth pixels.
   const ao=makeAO(800,450), travelAO=makeAO(travel.width/3,travel.height/3);
   const focal = new THREE.Vector2();
+  const motion=cameraMotion(camera);
   const uniforms = {
+    ...motion.uniforms,
     cameraWorld:{value:camera.matrixWorld}, swivel:{value:new THREE.Vector3()}, spin:{value:0},
     depthTex:{value:depth}, inverseProjection:{value:camera.projectionMatrixInverse},
     pixel:{value:new THREE.Vector2(1/width,1/height)}, focal:{value:focal},
@@ -148,7 +235,8 @@ export function roomOcclusion(renderer:THREE.WebGLRenderer, camera:THREE.Perspec
   const evaluate = pass(horizons), finish = pass(composite);
   const quad = new FullScreenQuad(evaluate);
   return {
-    render(world:THREE.Scene,pivot:THREE.Vector3,spin:number,moving=false) {
+    render(world:THREE.Scene,pivot:THREE.Vector3,spin:number,moving=false,now=performance.now()) {
+      motion.update(blur && moving,now);
       const target = moving ? travel : scene;
       const visibility=moving ? travelAO : ao;
       uniforms.aoTex.value=visibility.texture;

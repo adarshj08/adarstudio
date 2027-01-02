@@ -5,9 +5,9 @@ import { useEffect } from "react";
 export function MouseClickSound() {
   useEffect(() => {
     // A small pool lets fast clicks overlap without cutting off the last click.
-    const players = Array.from({ length: 4 }, () => {
+    const players = Array.from({ length: 4 }, (_,index) => {
       const audio = new Audio("/sounds/mouse-click.mp3");
-      audio.preload = "auto";
+      audio.preload = index===0 ? "auto" : "none";
       audio.volume = 0.5;
       return audio;
     });

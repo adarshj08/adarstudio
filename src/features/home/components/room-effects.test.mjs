@@ -322,7 +322,10 @@ test("camera motion reuses lighter buffers and restores full detail on arrival",
     setRenderTarget(t){targets.push(t);},render(o){materials.push(o.material);},
   };
   const pass=roomOcclusion(renderer,new THREE.PerspectiveCamera());
-  for (const moving of [true,true,false]) pass.render(new THREE.Scene(),new THREE.Vector3(),0,moving);
+  for (const [time,moving] of [[10,true],[26,true],[42,false]]) {
+    pass.render(new THREE.Scene(),new THREE.Vector3(),0,moving,time);
+    assert.equal(materials.at(-1).uniforms.shutter.value>0,time===26);
+  }
   assert.equal(targets[0],targets[3]);
   assert.equal(targets[0].samples,0);
   assert.equal(targets[0].width,1440);
@@ -450,4 +453,25 @@ test("models load with or without automatic HTTP decompression",async()=>{
     assert.deepEqual(Buffer.from(await modelData(new Response(payload))),bytes);
   }
   await assert.rejects(modelData(new Response(null,{status:404})),/404/);
+});
+
+test("room loader tracks split headers for compressed and browser-decoded models",async()=>{
+  const {modelData}=await import("./model-data.ts");
+  const {gzipSync}=await import("node:zlib");
+  const glb=Buffer.alloc(256);
+  glb.write("glTF");
+  glb.writeUInt32LE(glb.length,8);
+  const compressed=gzipSync(glb);
+  for(const bytes of [glb,compressed]){
+    const stream=new ReadableStream({start(controller){
+      controller.enqueue(bytes.subarray(0,1));
+      controller.enqueue(bytes.subarray(1,16));
+      controller.enqueue(bytes.subarray(16));
+      controller.close();
+    }});
+    const progress=[];
+    const response=new Response(stream,{headers:{"Content-Length":String(compressed.length)}});
+    assert.deepEqual(Buffer.from(await modelData(response,f=>progress.push(f))),glb);
+    assert.deepEqual(progress,[16/bytes.length,1]);
+  }
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { painted, wallpaperInterval } from "./room-performance";
 import { useEffect, useRef } from "react";
 
 // Palette cycling follows moving rain trails; the supplied landscape stays intact.
@@ -17,7 +18,7 @@ export function RainWallpaper() {
       base.canvas.dataset.painted = "";
     };
     image.onerror = () => { base.canvas.dataset.painted = ""; };
-    image.src = "/workspace/psychedelic-rain.png";
+    image.src = process.env.RAIN || "/workspace/psychedelic-rain.png";
     return () => { image.onload = image.onerror = null; };
   }, []);
   useEffect(() => {
@@ -32,8 +33,9 @@ export function RainWallpaper() {
     let previous = 0;
     const palette = ["#64f5ed", "#91a4ff", "#d992ff", "#ff8ace", "#a9f6c1", "#81cfff"];
     const draw = (time: number) => {
-      if (time - previous > 70 && !document.hidden && !desktop?.inert) {
+      if (time - previous >= wallpaperInterval(desktop,70)) {
         previous = time;
+        painted(desktop);
         context.clearRect(0, 0, 640, 480);
         const seconds = time / 1000;
         for (let index = 0; index < 430; index++) {

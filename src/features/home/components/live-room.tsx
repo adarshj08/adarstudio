@@ -19,6 +19,8 @@ import { fileDrawer } from "./file-drawer";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { letterTexture } from "./letter-texture";
+import { modelData } from "./model-data";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import layout from "../../../../public/workspace/keyboard-note/layout.json";
 import on from "../../../../public/workspace/Light_On.json";
@@ -315,6 +317,10 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     let glass:THREE.Mesh;
 
     const loader=new GLTFLoader();
+    async function loadModel(url:string, onLoad:Parameters<GLTFLoader["load"]>[1]) {
+      const data=await modelData(await fetch(url));
+      if (!disposed) onLoad(await loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url)));
+    }
     const cord=new THREE.Box3().setFromObject(pendant);
     const pullTip = new THREE.Vector3();
     const pullTop = new THREE.Vector3();
@@ -327,6 +333,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
     let writer: ReturnType<typeof writingPen>;
     let setOutline: ReturnType<typeof housingOutline>;
     let cupOutline: ReturnType<typeof housingOutline>;
+    let letter:THREE.Mesh|undefined;
     let paperOutline: ReturnType<typeof housingOutline>;
     let keyboardOutline: ReturnType<typeof housingOutline>;
     let lastFrame = "";
@@ -474,6 +481,8 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
         renderer.shadowMap.needsUpdate = true;
       }
       lastFrame=state;
+      // The close-up takes over with interactive HTML sheets at camera arrival.
+      if(letter) letter.visible=destination!=="paper" || !!finish;
       renderer.toneMappingExposure = exposure;
       bakeWeight.value = baked ? day : 0;
       ambient.intensity = settings.fill * day;
@@ -563,14 +572,14 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
         done();
       }
     };
-    loader.load(balloonURL,({scene})=>{
+    loadModel(balloonURL,({scene})=>{
       if (disposed) { disposeScene(scene); return; }
       balloon = heliumBalloon(balloonButton.current!,surface,scene);
       world.add(balloon.group);
       occludeHand = balloonOcclusion(balloon.group);
       lastFrame = "";
     });
-    loader.load(roomURL,gltf=>{
+    loadModel(roomURL,gltf=>{
       if(disposed){
         disposeScene(gltf.scene);
         return;
@@ -714,6 +723,23 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
           obj.receiveShadow=!obj.name.startsWith("Paper note");
         }
       });
+      // Use the mesh's local axes so the printed note follows every camera.
+      gltf.scene.getObjectByName("Stacked blue stationery")!.visible=false;
+      (sheet as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>).material.color.set(0xfaf8ef);
+      letterTexture().then(page=>{
+        if(disposed) return;
+        const map=new THREE.Texture(page);
+        map.needsUpdate=true;
+        map.colorSpace=THREE.SRGBColorSpace;
+        map.anisotropy=anisotropy;
+        letter=new THREE.Mesh(new THREE.PlaneGeometry(.64,.42),
+          new THREE.MeshStandardMaterial({map,roughness:.96,polygonOffset:true,polygonOffsetUnits:-2}));
+        letter.rotation.x=-Math.PI/2;
+        letter.position.y=.00135;
+        letter.receiveShadow=true;
+        sheet.add(letter);
+        lastFrame="";
+      }).catch(error=>console.warn("Note texture unavailable",error));
       mirror = convexMirror(gltf.scene,mirrorButton.current!,()=>approachMirror.current(),mobile ? 24 : 32);
       const frame = gltf.scene.getObjectByName("Poster thin grey frame")!;
       poses.mirror = camera.clone();
@@ -722,7 +748,7 @@ export function LiveRoom({clothURL,captureDesktop:captureRef,computerOn,togglePo
       poses.mirror.fov = 38;
       mirrorOutline = housingOutline(gltf.scene,["Mirror housing","Mirror visor","Mirror visor lip"]);
       note = deskNote(keyboardRoot);
-      loader.load(playerURL,({scene:model})=>{
+      loadModel(playerURL,({scene:model})=>{
         if (disposed) { disposeScene(model); return; }
         player = playerModel(model);
         gltf.scene.getObjectByName("Monitor small peripheral")!.visible = false;

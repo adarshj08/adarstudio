@@ -158,3 +158,16 @@ test("the wall-facing view keeps each pen draggable, catches rim drops and shows
     assert.ok(Math.abs(top.y-Math.min(.76*aspect,1.12)*.42/.64)<.002);
   }
 });
+
+test("letterpress darkens the upper ink edge and lights the lower rim without changing blank stock",async()=>{
+  const {impressInk}=await import("./letter-texture.ts");
+  const pixels=new Uint8ClampedArray(11*11*4);
+  for(let i=0;i<121;i++) pixels.set(i>=33 && i<88?[32,78,151,255]:[221,218,200,255],4*i);
+  impressInk(pixels,11,11);
+  const blue=row=>pixels[(row*11+5)*4+2];
+  assert.ok(blue(3)<blue(5));
+  assert.equal(blue(5),151);
+  assert.ok(blue(8)>200);
+  assert.equal(blue(0),200);
+  assert.ok(pixels.every((v,i)=>i%4!==3 || v===255));
+});

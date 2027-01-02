@@ -2,6 +2,7 @@
 
 import { Activity, useEffect, useRef, useState } from "react";
 
+import { LedArrow } from "./led-arrow";
 import { ContactPaper } from "./contact-paper";
 import { LiveRoom } from "./live-room";
 import { MacDesktop } from "./mac-desktop";
@@ -15,23 +16,6 @@ import type { TypingResult } from "./typing-session";
 type Motion = "cup-moving" | "paper-moving" | "music-moving" | "mirror-moving" | "drawer-moving" | "moving" | "keyboard-moving" | "results-moving" | "retry-moving" | "return-moving" | "shutdown-to-keyboard" | "return-keyboard-moving";
 type Destination = "cup" | "paper" | "music" | "mirror" | "drawer" | "desk" | "desktop" | "keyboard" | "results";
 type View = Destination | "powered-off" | "starting" | "shutting-down" | Motion;
-
-// A three-pixel pitch keeps the shaft and stepped arrowhead on the same grid.
-const arrowPixels = Array.from({length:21},(_,row)=>{
-  const offset = Math.abs(row-10);
-  const end = offset<=5 ? 42 : 12;
-  const start = Math.round(offset*1.1);
-  return Array.from({length:end-start},(_,col)=>
-    `M${(start+col)*3} ${row*3}h2.45v2.45h-2.45Z`).join("");
-}).join("");
-
-function LedArrow({label}:{label:"Back"|"Music"|"Monitor"}) {
-  const right = label!=="Music";
-  return <svg viewBox="0 0 126 63" aria-hidden="true" className="led-arrow">
-    <path d={arrowPixels} transform={right ? "translate(126 0) scale(-1 1)" : undefined}/>
-    <text x={right?45:81} y="37" textAnchor="middle">{label}</text>
-  </svg>;
-}
 
 // The tip of the index finger is centered on column 8. The stepped
 // silhouette and cuff use the same LED spacing as the navigation arrows.

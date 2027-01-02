@@ -138,8 +138,15 @@ test("the contact sheet identifies Gmail drafts and direct delivery separately",
   const {ContactPaper}=loadSource(path.join(folder,"contact-paper.tsx"));
   for(const directMail of [false,true]){
     const html=renderToStaticMarkup(React.createElement(ContactPaper,{directMail}));
-    assert.match(html,/Hello there, I’m Adarsh/);
-    assert.match(html,/email me<\/button>/);
+    assert.match(html,/Hello there,/);
+    assert.match(html,/<h2>I’m <a class="paper-social"[^>]+>Adarsh Jha<span aria-hidden="true"><svg/);
+    assert.doesNotMatch(html,/<canvas/);
+    assert.match(html,/<label>Your name<input/);
+    assert.ok(html.includes('href="https://x.com/Adarshj08" target="_blank" rel="noopener noreferrer" aria-label="Adarsh Jha on X"'));
+    assert.match(html,/<button class="email-ink"[^>]*aria-label="Email me"[^>]*>Email me<\/button>/);
+    assert.match(html,/aria-label="Read note"/);
+    assert.match(html,/class="paper-thanks" hidden/);
+    assert.match(html,/class="led-arrow"/);
     assert.match(html,/class="paper-reply" hidden/);
     assert.ok(html.includes(directMail?"Send note":"Open in Gmail"));
     assert.match(html,/name="message"/);

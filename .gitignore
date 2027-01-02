@@ -80,3 +80,4 @@ test-results/
 
 # Keep downloaded songs local while tracking player metadata
 /public/music/*.mp3
+/.amplify/

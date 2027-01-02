@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, type RefObject, type FormEvent } from "react";
+import { LedArrow } from "./led-arrow";
+import { letterLines, letterpress, visitor } from "./letter-texture";
 import { gmailDraft, recipient, noteInk } from "./contact-note";
 
 type PaperProps={
@@ -12,12 +14,29 @@ type PaperProps={
 
 export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
   const [state,setState]=useState<"ready"|"sending"|"sent"|"draft"|"error">("ready");
-  const [cycling,setCycling]=useState(false);
-  function turnPage(){
-    if(cycling) return;
-    setCycling(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    setReply(!reply);
+  const [turn,setTurn]=useState<{from:number;to:number}|null>(null);
+  const [receipt,setReceipt]=useState(false);
+  const page=!reply ? 0 : receipt ? 2 : 1;
+  function turnPage(to:number){
+    if(turn || state==="sending" && to!==2) return;
+    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setTurn({from:page,to});
+    setReply(to!==0);
+    setReceipt(to===2);
   }
+  // Only the upper sheet travels. On return it follows the same arc in reverse.
+  function sheetProps(index:number){
+    const moving=turn && Math.min(turn.from,turn.to)===index;
+    return {
+      hidden:index!==page && index!==turn?.from,
+      inert:!!turn || page!==index,
+      "data-slide":moving ? turn.to>turn.from ? "out" : "in" : undefined,
+    };
+  }
+  useEffect(()=>{
+    if(!turn) return;
+    const timer=setTimeout(()=>setTurn(null),900);
+    return ()=>clearTimeout(timer);
+  },[turn]);
   const [ink]=useState(noteInk);
   const strokes=useRef<HTMLSpanElement>(null);
   const message=useRef<HTMLTextAreaElement>(null);
@@ -26,7 +45,7 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
 
   useEffect(()=>{
     const input=message.current,copy=mirror.current,pen=mobilePen.current;
-    if(!input || !copy || !pen || !reply) return;
+    if(!input || !copy || !pen || page!==1 || turn) return;
     let frame=0,traceFrame=0;
     const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
     let trace:{index:number;time:number}|null=null;
@@ -138,7 +157,7 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
       input.closest(".paper-reply")?.removeEventListener("animationend",schedule);
       caret.current=null;
     };
-  },[caret,reply,state,ink]);
+  },[caret,page,state,ink,turn]);
   const useGmail = !directMail || state==="error" || state==="draft";
 
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -152,6 +171,7 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
     if (useGmail) {
       window.open(gmailDraft(name,email,message),"_blank","noopener,noreferrer");
       setState("draft");
+      turnPage(2);
       return;
     }
     setState("sending");
@@ -164,23 +184,32 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
       form.reset();
       ink.edit("",0);
       setState("sent");
+      turnPage(2);
     } catch { setState("error"); }
   }
 
-  return <section className="contact-paper" aria-label="A note for Adarsh" data-turn={cycling?reply?"forward":"back":undefined}
-    onAnimationEnd={event=>{if(event.animationName==="sheet-front") setCycling(false);}}>
-    <article className="paper-letter" hidden={reply} inert={reply}>
-      <p>Hello there, I’m Adarsh.</p>
-      <p>I made this website just to show my creative side. Feel free to explore this, and if you got any suggestion or message for me, feel free to <button type="button" onClick={turnPage}>email me</button>.</p>
-      <p>— Adarsh</p>
+  const action=state==="sending" ? "Sending…" : useGmail ? "Open in Gmail" : "Send note";
+  return <section className="contact-paper" data-letterpress={letterpress} aria-label="A note for Adarsh" data-page={page}
+    onAnimationEnd={event=>{if(event.animationName==="sheet-lift") setTurn(null);}}>
+    <article className="paper-letter" {...sheetProps(0)}>
+      <svg className="paper-visitor" aria-hidden="true" viewBox="0 0 13 10">
+        <path fill="currentColor" fillRule="evenodd" d={visitor}/>
+      </svg>
+      <p className="paper-hello">Hello there,</p>
+      <h2>I’m <a className="paper-social" href="https://x.com/Adarshj08" target="_blank" rel="noopener noreferrer" aria-label="Adarsh Jha on X">Adarsh Jha<span aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 2h6.3l5.2 7.1L19.7 2H22l-7.5 8.5L22.6 22h-6.3l-5.7-7.9L3.7 22H1.3l8.2-9.3Zm3.3 1.7 11.9 16.6h2.2L7.5 3.7Z" fillRule="evenodd"/></svg>
+      </span></a></h2>
+      <div className="paper-copy">
+        <p>{letterLines[0]} {letterLines[1]}</p>
+        <p>{letterLines[2]}</p>
+      </div>
+      <button className="email-ink" type="button" aria-label="Email me" onClick={()=>turnPage(1)}>Email me</button>
     </article>
-    <div className="paper-reply" hidden={!reply} inert={!reply}>
-    {state==="sent" ? <div className="paper-thanks" role="status">
-      <p>Your note is on its way. Thank you!</p>
-      <button onClick={()=>setState("ready")}>Write another</button>
-    </div> :
+    <div className="paper-reply" {...sheetProps(1)}>
       <form onSubmit={submit} aria-busy={state==="sending"}>
-        <header><p>Dear Adarsh,</p><button type="button" onClick={turnPage}>Read note</button></header>
+        <header><h2>Dear Adarsh,</h2>
+          <button className="read-ink" type="button" aria-label="Read note" disabled={state==="sending"} onClick={()=>turnPage(0)}>← Read note</button>
+        </header>
         <div className="paper-byline">
           <label>Your name<input name="name" autoComplete="name" required maxLength={70} pattern=".*\S.*"/></label>
           <label>Your email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>
@@ -188,7 +217,7 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
         <input type="hidden" name="website" defaultValue=""/>
         <label className="paper-message">Your note
           <span className="writing-line">
-          <textarea ref={message} name="message" required maxLength={1200} rows={4} onInput={e=>{
+          <textarea ref={message} name="message" required maxLength={1200} rows={5} onInput={e=>{
             const input=e.currentTarget;
             ink.edit(input.value,input.selectionEnd);
             input.setCustomValidity(ink.clean() ? "" : "Please write a note.");
@@ -199,15 +228,22 @@ export function ContactPaper({directMail,caret,reply,setReply}:PaperProps) {
           </span>
         </label>
         <footer>
-          <small role="status">{state==="error" ? "Delivery failed. Try Gmail instead." :
+          <small className="paper-status" role="status">{state==="error" ? "Delivery failed. Try Gmail instead." :
             state==="draft" ? "Finish sending your note in Gmail." : recipient}</small>
-          <button disabled={state==="sending"}>{state==="sending" ? "Sending…" : useGmail ? "Open in Gmail" : "Send note"}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-              <path d="M2 10 22 2l-7 20-4-9-9-3Zm9 3L22 2"/>
-            </svg>
+          <button className="send-ink" disabled={state==="sending"} aria-label={action}>
+            {action}
           </button>
         </footer>
-      </form>}
+      </form>
+    </div>
+    <div className="paper-thanks" {...sheetProps(2)}>
+      <p role="status">{state==="sent" ? "Your note is on its way. Thank you!" : "Your draft is ready. Press Send in Gmail to finish."}</p>
+      <button className="desk-back" aria-label={state==="sent"?"Write another":"Edit note"} onClick={()=>{
+        if(state==="sent") setState("ready");
+        turnPage(1);
+      }}>
+        <LedArrow left label={state==="sent"?"Write another":"Edit note"}/>
+      </button>
     </div>
   </section>;
 }

@@ -441,3 +441,13 @@ test("the balloon masks the monitor hand above the bezel and clears it after dra
   assert.equal(monitor.style.clipPath,"");
   balloon.dispose();
 });
+
+test("models load with or without automatic HTTP decompression",async()=>{
+  const {modelData}=await import("./model-data.ts");
+  const {gzipSync}=await import("node:zlib");
+  const bytes=Buffer.from("glTF");
+  for(const payload of [bytes,gzipSync(bytes)]){
+    assert.deepEqual(Buffer.from(await modelData(new Response(payload))),bytes);
+  }
+  await assert.rejects(modelData(new Response(null,{status:404})),/404/);
+});
